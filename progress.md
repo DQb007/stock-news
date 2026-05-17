@@ -18,3 +18,10 @@
 - Phase 1 静态验证已通过：`ruff check .` 和 `python -m compileall src`。
 - Phase 1 CLI 验证已通过：`python -m stock_news.cli --help` 和 `print-config`。
 - Phase 1 连通性检查命令可执行，但默认 `127.0.0.1:3306` 和 `127.0.0.1:6379` 被拒绝；需要 `.env` 填入服务器本地真实 MySQL/Redis 参数后复测。
+- 用户已修改 `.env` 配置，MySQL 和 Redis 连通性检查均返回 `ok`。
+- Phase 1 已完成。
+- Phase 2 已实现 SQLAlchemy 模型、Alembic 配置和初始迁移 `20260518_0001`。
+- 已执行 `python -m alembic upgrade head`，MySQL schema 创建成功。
+- 数据库表清单已确认：`watchlist_symbols`、`news_sources`、`raw_items`、`normalized_events`、`candidate_events`、`ai_assessments`、`push_decisions`、`email_deliveries`、`alembic_version`。
+- 已实现 `python -m stock_news.cli seed-defaults`，默认数据源 seed 首次写入 3 条，第二次执行返回 `changed: 0`。
+- Phase 2 验证通过：`ruff check .`、`python -m compileall src migrations`、`alembic current`、MySQL/Redis 连通性检查。

@@ -27,7 +27,7 @@
 
 ### Phase 1: 项目骨架与运行环境
 
-状态：in_progress，代码已实现，等待填入服务器本地 MySQL/Redis `.env` 参数后完成真实连通性验收
+状态：complete
 
 任务：
 
@@ -44,11 +44,11 @@
 - 已完成：应用可以读取配置。
 - 已完成：CLI、FastAPI app、worker 入口可启动。
 - 已完成：MySQL/Redis 连通性检查命令可执行并返回结构化结果。
-- 待完成：填入服务器本地 MySQL/Redis 真实 `.env` 参数后，确认连通性检查为 `ok`。
+- 已完成：填入服务器本地 MySQL/Redis 真实 `.env` 参数后，连通性检查为 `ok`。
 
 ### Phase 2: 数据库模型与迁移
 
-状态：pending
+状态：complete
 
 任务：
 
@@ -59,8 +59,10 @@
 
 验收：
 
-- 可以创建完整 MySQL schema。
-- 重复 URL、内容 hash、推送事件有约束保护。
+- 已完成：可以创建完整 MySQL schema。
+- 已完成：重复 URL、内容 hash、标准化事件、推送决策、邮件发送有唯一约束保护。
+- 已完成：`alembic upgrade head` 成功执行到 `20260518_0001`。
+- 已完成：默认数据源 seed 命令幂等，第二次执行返回 `changed: 0`。
 
 ### Phase 3: Watchlist 与 Source 配置
 

@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers.add_parser("print-config", help="Print redacted runtime configuration.")
+    subparsers.add_parser("seed-defaults", help="Insert or update default source configuration.")
     return parser
 
 
@@ -39,6 +40,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "print-config":
         print(json.dumps(settings.redacted(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "seed-defaults":
+        from stock_news.db import SessionLocal
+        from stock_news.seeds import seed_default_news_sources
+
+        with SessionLocal() as session:
+            changed = seed_default_news_sources(session)
+        print(json.dumps({"changed": changed}, ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "check":

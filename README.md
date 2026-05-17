@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 项目骨架：
+已完成 Phase 1 项目骨架，正在推进 Phase 2 数据库 schema：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -12,6 +12,7 @@
 - MySQL/Redis 连通性检查。
 - FastAPI 健康检查入口。
 - RQ worker 启动入口。
+- Alembic 数据库迁移入口。
 
 ## 环境配置
 
@@ -58,6 +59,26 @@ python -m stock_news.cli check --target mysql
 
 ```powershell
 python -m stock_news.cli check --target redis
+```
+
+## 数据库迁移
+
+创建或更新 MySQL schema：
+
+```powershell
+python -m alembic upgrade head
+```
+
+查看当前迁移版本：
+
+```powershell
+python -m alembic current
+```
+
+写入默认数据源配置：
+
+```powershell
+python -m stock_news.cli seed-defaults
 ```
 
 ## 启动 API
