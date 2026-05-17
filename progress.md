@@ -51,3 +51,12 @@
 - 发现 `.env` 中 `AI_PROVIDER` 被配置为网关 URL 时会导致 provider 解析失败；已兼容 URL 形式回落到本地 `heuristic` provider，并在 README 与 `.env.example` 中明确 `AI_PROVIDER` 应填写 provider 名称。
 - Phase 6 测试数据已清理，复查 ai assessments、candidates、normalized events、raw items、symbols 均为空。
 - Phase 6 验证通过：`ruff check .`、`python -m compileall src migrations`、MySQL/Redis 连通性检查、真实 MySQL AI 评分 CLI 操作。
+- Phase 7 已实现推送决策服务，默认阈值为 `bullish_score >= 90`、`confidence_score >= 85`、来源可信等级不低于 85、正文质量不低于 70。
+- 新增 CLI：`decisions decide`、`decisions decide-pending`、`decisions list`。
+- 决策结果会写入 `push_decisions`，包含 `should_push`、中文决策原因和阈值快照；重复执行同一 AI 评分的决策会返回 `skipped`。
+- 已实现阻断风险标记：传闻或未确认、付费推广、非约束性协议、低可信来源、正文质量不足。
+- 已实现同一 ticker、事件类型、事件时间已通过推送的去重拦截，重复样本会被拒绝并记录原因。
+- 使用默认 RSS fixture 验证拒绝路径：`finance-rss` 场景因 `bullish_score: 89 < 90` 被拒绝。
+- 使用临时 `company-ir` 高可信测试记录验证通过路径：重大合同样本通过决策，`should_push: true`。
+- 使用第二条同 ticker、事件类型和事件时间的高可信测试记录验证去重路径：重复样本被拒绝，原因是已存在通过推送的同类事件。
+- Phase 7 测试数据已清理，复查 push decisions、ai assessments、candidates、normalized events、raw items、symbols 均为空。

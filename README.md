@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 到 Phase 6，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选到 AI 评分与中文摘要生成的 MVP 链路：
+已完成 Phase 1 到 Phase 7，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分到推送决策与去重的 MVP 链路：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -17,6 +17,7 @@
 - RSS 发现与正文补全。
 - 标准化事件和超级利好候选规则。
 - AI/provider 抽象、本地启发式评分、中文邮件素材字段。
+- 推送决策引擎、高阈值过滤、风险阻断和同事件去重。
 
 ## 环境配置
 
@@ -213,6 +214,34 @@ python -m stock_news.cli ai assess-pending --limit 20
 
 ```powershell
 python -m stock_news.cli ai list
+```
+
+## 推送决策与去重
+
+决策引擎默认要求 `bullish_score >= 90`、`confidence_score >= 85`、来源可信等级不低于 85、正文质量不低于 70，并阻断传闻、付费推广、非约束性协议、低可信来源、正文质量不足等风险标记。通过和拒绝都会写入 `push_decisions`，并保存阈值快照和中文拒绝/通过原因。
+
+对单条 AI 评分执行推送决策：
+
+```powershell
+python -m stock_news.cli decisions decide --ai-assessment-id 1
+```
+
+批量处理待决策评分：
+
+```powershell
+python -m stock_news.cli decisions decide-pending --limit 20
+```
+
+查看决策结果：
+
+```powershell
+python -m stock_news.cli decisions list
+```
+
+只查看已通过推送的决策：
+
+```powershell
+python -m stock_news.cli decisions list --should-push true
 ```
 
 ## 启动 API

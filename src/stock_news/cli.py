@@ -110,6 +110,22 @@ def build_parser() -> argparse.ArgumentParser:
     ai_list = ai_subparsers.add_parser("list", help="List AI assessments.")
     ai_list.add_argument("--event-type", default="")
     ai_list.add_argument("--limit", type=int, default=20)
+
+    decisions_parser = subparsers.add_parser("decisions", help="Create push decisions.")
+    decisions_subparsers = decisions_parser.add_subparsers(
+        dest="decisions_command", required=True
+    )
+    decisions_one = decisions_subparsers.add_parser(
+        "decide", help="Decide whether one AI assessment should be pushed."
+    )
+    decisions_one.add_argument("--ai-assessment-id", type=int, required=True)
+    decisions_pending = decisions_subparsers.add_parser(
+        "decide-pending", help="Decide pending AI assessments."
+    )
+    decisions_pending.add_argument("--limit", type=int, default=20)
+    decisions_list = decisions_subparsers.add_parser("list", help="List push decisions.")
+    decisions_list.add_argument("--should-push", choices=["all", "true", "false"], default="all")
+    decisions_list.add_argument("--limit", type=int, default=20)
     return parser
 
 
@@ -340,6 +356,36 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return _print_json(
                     [ai_assessment_to_dict(assessment) for assessment in assessments]
+                )
+
+    if args.command == "decisions":
+        from stock_news.db import SessionLocal
+        from stock_news.decisions import (
+            decide_ai_assessment,
+            decide_pending_ai_assessments,
+            decision_result_to_dict,
+            list_push_decisions,
+            push_decision_to_dict,
+        )
+
+        with SessionLocal() as session:
+            if args.decisions_command == "decide":
+                result = decide_ai_assessment(
+                    session,
+                    ai_assessment_id=args.ai_assessment_id,
+                )
+                return _print_json(decision_result_to_dict(result))
+            if args.decisions_command == "decide-pending":
+                results = decide_pending_ai_assessments(session, limit=args.limit)
+                return _print_json([decision_result_to_dict(result) for result in results])
+            if args.decisions_command == "list":
+                decisions = list_push_decisions(
+                    session,
+                    should_push=_parse_optional_bool(args.should_push),
+                    limit=args.limit,
+                )
+                return _print_json(
+                    [push_decision_to_dict(decision) for decision in decisions]
                 )
 
     if args.command == "check":
