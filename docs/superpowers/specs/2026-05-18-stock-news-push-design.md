@@ -41,6 +41,7 @@
 ```text
 Source Connectors
   -> Ingestion Queue
+  -> Content Enricher
   -> Normalizer
   -> Candidate Filter
   -> AI Scorer
@@ -55,12 +56,14 @@ MySQL 负责保存原始内容、标准化事件、候选结果、AI 评分、�
 ## 4. 数据流
 
 1. 数据源 connector 根据启用的自选股抓取新闻、公告和公司新闻稿。
-2. 原始内容写入 MySQL 的 `raw_items`，同时投递到标准化队列。
-3. `Normalizer` 清洗正文、标准化时间、匹配 ticker 和公司实体、识别语言、生成去重 key。
-4. `Candidate Filter` 使用强事件规则筛出可能是超级利好的候选事件。
-5. `AI Scorer` 只处理候选事件，输出结构化评分、事件类型、风险标记和中文邮件内容。
-6. `Decision Engine` 应用高阈值策略，判断是否真的推送。
-7. `Email Dispatcher` 只对通过决策的事件发送中文邮件，并记录发送结果。
+2. RSS 或聚合源只作为“发现入口”，用于拿到标题、摘要、发布时间和原文 URL，不能直接当作完整正文来源。
+3. 原始入口内容写入 MySQL 的 `raw_items`，同时投递到正文补全队列。
+4. `Content Enricher` 根据原文 URL 抓取完整网页、SEC filing 正文或公司官方新闻稿正文，并评估正文质量。
+5. `Normalizer` 清洗正文、标准化时间、匹配 ticker 和公司实体、识别语言、生成去重 key。
+6. `Candidate Filter` 使用强事件规则筛出可能是超级利好的候选事件。
+7. `AI Scorer` 只处理候选事件，输出结构化评分、事件类型、风险标记和中文邮件内容。
+8. `Decision Engine` 应用高阈值策略，判断是否真的推送。
+9. `Email Dispatcher` 只对通过决策的事件发送中文邮件，并记录发送结果。
 
 ## 5. 模块边界
 
@@ -86,9 +89,26 @@ MVP 阶段可以直接通过 MySQL 表或简单配置文件维护，不需要先
 - 免费财经新闻 API。
 - 后续可接入 Benzinga、Polygon、FactSet、AlphaSense、Bloomberg 或 Reuters 等付费数据源。
 
-connector 只负责抓取和保存原始内容，不负责判断是否利好。
+connector 只负责抓取和保存入口内容，不负责判断是否利好。
 
-### 5.3 Normalizer
+RSS connector 的职责是发现新链接，而不是提供完整分析正文。RSS 常见问题是摘要很短、缺少数字、缺少上下文、缺少风险说明，因此不能直接送入 AI 评分。RSS 命中后必须进入 `Content Enricher`，由后续阶段抓取原文页或优先寻找对应的公司官方公告、SEC filing。
+
+### 5.3 Content Enricher
+
+补全 RSS、聚合源或短摘要源缺失的正文信息。
+
+处理策略：
+
+- 对 RSS item 的 `link` 抓取原文网页正文。
+- 如果来源是 SEC 或公司 IR，优先使用官方正文。
+- 如果财经媒体正文受 paywall 限制，只保留可合法访问的摘要和原文链接，并降低正文质量评分。
+- 如果原文页含有 canonical URL，使用 canonical URL 做去重和来源归一。
+- 提取标题、正文、作者、发布时间、页面元数据和可见正文长度。
+- 计算 `content_quality_score`，用于判断是否足够进入候选筛选和 AI 评分。
+
+正文不足时不能直接推送。系统应记录原因，例如 `content_too_short`、`paywall_limited`、`article_fetch_failed`、`official_source_missing`。
+
+### 5.4 Normalizer
 
 把不同来源的内容统一成系统内部事件格式：
 
@@ -104,11 +124,11 @@ connector 只负责抓取和保存原始内容，不负责判断是否利好。
 - 可提取的事件发生时间。
 - 去重 key。
 
-### 5.4 Candidate Filter
+### 5.5 Candidate Filter
 
 使用确定性规则筛选“可能是超级利好”的事件。这个模块只负责召回候选，不直接触发邮件。
 
-### 5.5 AI Scorer
+### 5.6 AI Scorer
 
 只读取候选事件，并输出结构化结果：
 
@@ -126,11 +146,11 @@ connector 只负责抓取和保存原始内容，不负责判断是否利好。
 
 AI 评分器不能直接发送邮件，只能为决策引擎提供结构化判断。
 
-### 5.6 Decision Engine
+### 5.7 Decision Engine
 
 应用硬阈值和业务规则，决定是否推送。每个候选事件都必须产生一条决策记录，包括被拒绝的事件。
 
-### 5.7 Email Dispatcher
+### 5.8 Email Dispatcher
 
 只处理已经通过决策的推送事件。邮件正文必须是中文，英文原文标题和链接只作为来源证据保留。
 
@@ -179,10 +199,14 @@ AI 评分器不能直接发送邮件，只能为决策引擎提供结构化判�
 - `source_item_id`
 - `url`
 - `raw_title`
+- `raw_summary`
 - `raw_body`
 - `published_at`
 - `fetched_at`
 - `content_hash`
+- `content_fetch_status`
+- `content_quality_score`
+- `canonical_url`
 - `created_at`
 
 `content_hash` 用于原始内容级别的去重。
@@ -279,6 +303,7 @@ AI 评分器不能直接发送邮件，只能为决策引擎提供结构化判�
 队列：
 
 - `ingest.fetch`
+- `news.enrich_content`
 - `news.normalize`
 - `news.filter_candidate`
 - `news.ai_score`
@@ -368,6 +393,7 @@ MVP 默认阈值：
 - `bullish_score >= 90`
 - `confidence_score >= 85`
 - 来源可信等级达到配置要求。
+- 正文质量达到最低要求，不能只依赖 RSS 短摘要完成判断。
 - 没有严重风险标记。
 - 同一 ticker、同一事件类型、同一事件时间没有推送过。
 - 不是普通分析师观点、纯传闻、弱评论、营销软文或过期重复报道。
@@ -416,6 +442,8 @@ MVP 默认阈值：
 ## 13. 异常处理
 
 - 数据源抓取失败后退避重试，并进入监控指标。
+- RSS 或聚合源只抓到短摘要时，必须进入正文补全流程，不能直接进入 AI 评分。
+- 原文抓取失败、paywall 限制或正文过短时，应记录状态并拒绝推送，除非另有 SEC 或公司官方来源可补足证据。
 - 标准化失败时保留原始内容，任务进入重试或死信队列。
 - AI 评分失败时不能发送邮件，只能重试或进入人工排查。
 - 决策失败时可以重试，但不能重复生成决策。
@@ -429,6 +457,8 @@ MVP 默认阈值：
 - 各数据源抓取成功率。
 - 各数据源抓取延迟。
 - 各来源原始新闻数量。
+- 正文补全成功率。
+- 正文质量不足的拒绝数量。
 - 各事件类型候选数量。
 - AI 评分数量。
 - 最终推送数量。
@@ -466,6 +496,8 @@ MVP 默认阈值：
 模拟从新闻源进入系统到生成邮件的完整流程，验证：
 
 - 原始内容入库。
+- RSS 短摘要能触发原文抓取。
+- 原文抓取失败或正文过短时不会推送。
 - 标准化事件创建。
 - 候选规则命中。
 - AI 复核结构完整。
