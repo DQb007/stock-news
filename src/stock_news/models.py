@@ -78,6 +78,29 @@ class NewsSource(TimestampMixin, Base):
     )
 
 
+class EmailRecipient(TimestampMixin, Base):
+    __tablename__ = "email_recipients"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    recipient_group: Mapped[str] = mapped_column(
+        String(255), nullable=False, server_default=text("'internal-team'")
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("1"))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+    )
+
+    __table_args__ = (
+        UniqueConstraint("email", name="uq_email_recipients_email"),
+        Index("ix_email_recipients_enabled_group", "enabled", "recipient_group"),
+    )
+
+
 class RawItem(TimestampMixin, Base):
     __tablename__ = "raw_items"
 
@@ -231,6 +254,7 @@ class EmailDelivery(Base):
         ForeignKey("push_decisions.id", ondelete="CASCADE"), nullable=False
     )
     recipient_group: Mapped[str] = mapped_column(String(255), nullable=False)
+    recipient_snapshot_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
     subject: Mapped[str] = mapped_column(String(512), nullable=False)
     body_snapshot: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(64), nullable=False)

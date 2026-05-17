@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from stock_news.models import NewsSource, WatchlistSymbol
+from stock_news.models import EmailRecipient, NewsSource, WatchlistSymbol
 
 
 def _split_aliases(raw_aliases: str | None) -> list[str]:
@@ -37,6 +37,19 @@ def source_to_dict(source: NewsSource) -> dict[str, object]:
         "config_json": source.config_json or {},
         "created_at": source.created_at.isoformat() if source.created_at else None,
         "updated_at": source.updated_at.isoformat() if source.updated_at else None,
+    }
+
+
+def recipient_to_dict(recipient: EmailRecipient) -> dict[str, object]:
+    return {
+        "id": recipient.id,
+        "email": recipient.email,
+        "name": recipient.name,
+        "recipient_group": recipient.recipient_group,
+        "enabled": recipient.enabled,
+        "notes": recipient.notes,
+        "created_at": recipient.created_at.isoformat() if recipient.created_at else None,
+        "updated_at": recipient.updated_at.isoformat() if recipient.updated_at else None,
     }
 
 
@@ -115,3 +128,77 @@ def set_source_enabled(session: Session, *, name: str, enabled: bool) -> NewsSou
     session.commit()
     session.refresh(source)
     return source
+
+
+def _normalize_email(email: str) -> str:
+    normalized = email.strip().lower()
+    if "@" not in normalized or normalized.startswith("@") or normalized.endswith("@"):
+        raise ValueError(f"invalid email recipient: {email}")
+    return normalized
+
+
+def upsert_recipient(
+    session: Session,
+    *,
+    email: str,
+    name: str | None,
+    recipient_group: str,
+    enabled: bool,
+    notes: str | None,
+) -> EmailRecipient:
+    normalized_email = _normalize_email(email)
+    recipient = session.scalar(
+        select(EmailRecipient).where(EmailRecipient.email == normalized_email)
+    )
+    if recipient is None:
+        recipient = EmailRecipient(email=normalized_email)
+        session.add(recipient)
+
+    recipient.name = name.strip() if name else None
+    recipient.recipient_group = recipient_group.strip() or "internal-team"
+    recipient.enabled = enabled
+    recipient.notes = notes.strip() if notes else None
+    session.commit()
+    session.refresh(recipient)
+    return recipient
+
+
+def list_recipients(
+    session: Session,
+    *,
+    recipient_group: str | None = None,
+    enabled: bool | None = None,
+) -> list[EmailRecipient]:
+    stmt = select(EmailRecipient).order_by(EmailRecipient.recipient_group, EmailRecipient.email)
+    if recipient_group:
+        stmt = stmt.where(EmailRecipient.recipient_group == recipient_group.strip())
+    if enabled is not None:
+        stmt = stmt.where(EmailRecipient.enabled == enabled)
+    return list(session.scalars(stmt))
+
+
+def set_recipient_enabled(
+    session: Session, *, email: str, enabled: bool
+) -> EmailRecipient:
+    normalized_email = _normalize_email(email)
+    recipient = session.scalar(
+        select(EmailRecipient).where(EmailRecipient.email == normalized_email)
+    )
+    if recipient is None:
+        raise ValueError(f"email recipient not found: {normalized_email}")
+    recipient.enabled = enabled
+    session.commit()
+    session.refresh(recipient)
+    return recipient
+
+
+def delete_recipient(session: Session, *, email: str) -> bool:
+    normalized_email = _normalize_email(email)
+    recipient = session.scalar(
+        select(EmailRecipient).where(EmailRecipient.email == normalized_email)
+    )
+    if recipient is None:
+        return False
+    session.delete(recipient)
+    session.commit()
+    return True

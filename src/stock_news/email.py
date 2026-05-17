@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from stock_news.ai import EVENT_TYPE_CN
 from stock_news.config import Settings
-from stock_news.models import EmailDelivery, PushDecision
+from stock_news.models import EmailDelivery, EmailRecipient, PushDecision
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ def email_delivery_to_dict(delivery: EmailDelivery) -> dict[str, object]:
         "id": delivery.id,
         "push_decision_id": delivery.push_decision_id,
         "recipient_group": delivery.recipient_group,
+        "recipient_snapshot": delivery.recipient_snapshot_json or [],
         "subject": delivery.subject,
         "status": delivery.status,
         "failure_reason": delivery.failure_reason,
@@ -45,12 +46,26 @@ def email_delivery_to_dict(delivery: EmailDelivery) -> dict[str, object]:
     }
 
 
-def _recipients(settings: Settings) -> list[str]:
+def _settings_recipients(settings: Settings) -> list[str]:
     return [
-        recipient.strip()
+        recipient.strip().lower()
         for recipient in settings.smtp_recipients.split(",")
         if recipient.strip()
     ]
+
+
+def resolve_recipients(session: Session, settings: Settings) -> list[str]:
+    db_recipients = list(
+        session.scalars(
+            select(EmailRecipient.email)
+            .where(EmailRecipient.enabled.is_(True))
+            .where(EmailRecipient.recipient_group == settings.smtp_recipient_group)
+            .order_by(EmailRecipient.email)
+        )
+    )
+    if db_recipients:
+        return db_recipients
+    return _settings_recipients(settings)
 
 
 def _event_context(decision: PushDecision) -> tuple[object, object, object, object]:
@@ -133,6 +148,7 @@ def _get_or_create_delivery(
 ) -> EmailDelivery:
     existing = decision.email_delivery
     if existing is not None:
+        existing.recipient_group = settings.smtp_recipient_group
         existing.subject = build_email_subject(decision)
         existing.body_snapshot = build_email_body(decision)
         return existing
@@ -140,6 +156,7 @@ def _get_or_create_delivery(
     delivery = EmailDelivery(
         push_decision_id=decision.id,
         recipient_group=settings.smtp_recipient_group,
+        recipient_snapshot_json=[],
         subject=build_email_subject(decision),
         body_snapshot=build_email_body(decision),
         status="pending",
@@ -198,14 +215,15 @@ def send_push_email(
     if delivery.status == "sent":
         return EmailSendResult(decision.id, delivery.id, "skipped", "email already sent")
 
-    recipients = _recipients(settings)
+    recipients = resolve_recipients(session, settings)
+    delivery.recipient_snapshot_json = recipients
     missing = []
     if not settings.smtp_host:
         missing.append("SMTP_HOST")
     if not settings.smtp_from:
         missing.append("SMTP_FROM")
     if not recipients:
-        missing.append("SMTP_RECIPIENTS")
+        missing.append("email_recipients 或 SMTP_RECIPIENTS")
     if missing:
         return _mark_failed(session, delivery, f"缺少邮件配置：{', '.join(missing)}")
 

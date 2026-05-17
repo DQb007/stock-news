@@ -49,6 +49,31 @@ def build_parser() -> argparse.ArgumentParser:
     sources_set.add_argument("--name", required=True)
     sources_set.add_argument("--enabled", choices=["true", "false"], required=True)
 
+    recipients_parser = subparsers.add_parser("recipients", help="Manage email recipients.")
+    recipients_subparsers = recipients_parser.add_subparsers(
+        dest="recipients_command", required=True
+    )
+    recipients_list = recipients_subparsers.add_parser("list", help="List email recipients.")
+    recipients_list.add_argument("--group", default="")
+    recipients_list.add_argument("--enabled", choices=["all", "true", "false"], default="all")
+    recipients_upsert = recipients_subparsers.add_parser(
+        "upsert", help="Create or update an email recipient."
+    )
+    recipients_upsert.add_argument("--email", required=True)
+    recipients_upsert.add_argument("--name", default="")
+    recipients_upsert.add_argument("--group", default="internal-team")
+    recipients_upsert.add_argument("--enabled", choices=["true", "false"], default="true")
+    recipients_upsert.add_argument("--notes", default="")
+    recipients_set = recipients_subparsers.add_parser(
+        "set-enabled", help="Enable or disable an email recipient."
+    )
+    recipients_set.add_argument("--email", required=True)
+    recipients_set.add_argument("--enabled", choices=["true", "false"], required=True)
+    recipients_delete = recipients_subparsers.add_parser(
+        "delete", help="Delete an email recipient."
+    )
+    recipients_delete.add_argument("--email", required=True)
+
     ingest_parser = subparsers.add_parser("ingest", help="Fetch and enrich news items.")
     ingest_subparsers = ingest_parser.add_subparsers(dest="ingest_command", required=True)
     ingest_rss = ingest_subparsers.add_parser("rss", help="Discover raw items from an RSS feed.")
@@ -257,6 +282,48 @@ def main(argv: list[str] | None = None) -> int:
                     enabled=_parse_bool(args.enabled),
                 )
                 return _print_json(source_to_dict(source))
+
+    if args.command == "recipients":
+        from stock_news.admin import (
+            delete_recipient,
+            list_recipients,
+            recipient_to_dict,
+            set_recipient_enabled,
+            upsert_recipient,
+        )
+        from stock_news.db import SessionLocal
+
+        with SessionLocal() as session:
+            if args.recipients_command == "list":
+                recipients = list_recipients(
+                    session,
+                    recipient_group=args.group or None,
+                    enabled=_parse_optional_bool(args.enabled),
+                )
+                return _print_json(
+                    [recipient_to_dict(recipient) for recipient in recipients]
+                )
+            if args.recipients_command == "upsert":
+                recipient = upsert_recipient(
+                    session,
+                    email=args.email,
+                    name=args.name,
+                    recipient_group=args.group,
+                    enabled=_parse_bool(args.enabled),
+                    notes=args.notes,
+                )
+                return _print_json(recipient_to_dict(recipient))
+            if args.recipients_command == "set-enabled":
+                recipient = set_recipient_enabled(
+                    session,
+                    email=args.email,
+                    enabled=_parse_bool(args.enabled),
+                )
+                return _print_json(recipient_to_dict(recipient))
+            if args.recipients_command == "delete":
+                normalized_email = args.email.strip().lower()
+                deleted = delete_recipient(session, email=args.email)
+                return _print_json({"deleted": deleted, "email": normalized_email})
 
     if args.command == "ingest":
         from stock_news.db import SessionLocal

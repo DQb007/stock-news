@@ -282,6 +282,32 @@ python -m stock_news.cli decisions list --should-push true
 
 邮件只会发送 `should_push=true` 的推送决策。邮件正文的解释性内容使用中文，英文仅保留在股票代码、公司名、来源名、原文标题和 URL 等必要字段里。发送失败会写入 `email_deliveries`，后续重试只重试邮件发送，不重新评分、不重新决策。
 
+收件人优先从数据库 `email_recipients` 读取：系统会选择 `enabled=true` 且 `recipient_group` 等于 `SMTP_RECIPIENT_GROUP` 的邮箱。若数据库中没有启用收件人，则回退使用 `.env` 中的 `SMTP_RECIPIENTS`。每次发送都会在 `email_deliveries.recipient_snapshot_json` 中保存当次实际收件人快照。
+
+添加或更新收件人：
+
+```powershell
+python -m stock_news.cli recipients upsert --email user@example.com --name "张三" --group internal-team
+```
+
+列出启用收件人：
+
+```powershell
+python -m stock_news.cli recipients list --enabled true
+```
+
+启停收件人：
+
+```powershell
+python -m stock_news.cli recipients set-enabled --email user@example.com --enabled false
+```
+
+删除收件人：
+
+```powershell
+python -m stock_news.cli recipients delete --email user@example.com
+```
+
 预览邮件正文：
 
 ```powershell
