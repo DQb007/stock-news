@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 到 Phase 9，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分、推送决策、中文邮件发送到 RQ worker 队列编排的 MVP 链路：
+已完成 Phase 1 到 Phase 10，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分、推送决策、中文邮件发送、RQ worker 队列编排到核心测试覆盖的 MVP 链路：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -20,6 +20,7 @@
 - 推送决策引擎、高阈值过滤、风险阻断和同事件去重。
 - 中文邮件模板、SMTP 发送、失败留痕和邮件重试。
 - RQ 队列 job 编排、稳定幂等 job id、worker `--burst` 验证和死信回调。
+- 核心单元测试与样本 fixtures，覆盖弱信号误报、AI 输出校验、推送阈值、中文邮件正文和队列幂等。
 
 ## 环境配置
 
@@ -64,6 +65,28 @@ AI_API_KEY=
 ```powershell
 python -m pip install -e .[dev]
 ```
+
+## 测试与本地验证
+
+运行核心测试：
+
+```powershell
+python -m pytest -q
+```
+
+运行代码风格检查：
+
+```powershell
+python -m ruff check .
+```
+
+运行编译检查：
+
+```powershell
+python -m compileall src migrations
+```
+
+`tests/fixtures/` 中包含普通利好、传闻和重复 RSS 样本，用于验证系统不会把短摘要、传闻或重复新闻误推送为“超级利好”。
 
 ## 连通性检查
 

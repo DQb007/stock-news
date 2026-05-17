@@ -78,3 +78,6 @@
 - 使用 RSS fixture 验证 worker 链路：`ingest.fetch` 自动推进到正文补全、标准化、候选规则、AI 评分和推送决策；低可信 RSS 样本在决策阶段被拒绝，未进入邮件发送。
 - 使用临时 `company-ir` 高可信测试记录验证 worker 链路：从 `news.normalize` 自动推进到 `email.send`，并因缺少 `SMTP_RECIPIENTS` 写入邮件失败记录。
 - Phase 9 测试数据已清理，复查 email deliveries、push decisions、ai assessments、candidates、normalized events、raw items、symbols 以及全部 RQ 队列均为空。
+- Phase 10 已新增核心测试：候选规则弱信号、AI 输出校验、推送决策阈值与风险阻断、中文邮件正文、RQ job id 幂等。
+- Phase 10 已新增样本 fixtures：普通利好正文、传闻正文、重复 RSS feed。
+- README 已补充测试与本地验证命令，并将当前进度更新为 Phase 1 到 Phase 10。

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Duplicate Sample Finance Feed</title>
+    <link>https://example.com/feed</link>
+    <description>Duplicate RSS items used for idempotency tests.</description>
+    <item>
+      <guid>duplicate-sample-bullish-article-001</guid>
+      <title>Sample Company Wins Major Multi-Year Contract</title>
+      <link>tests/fixtures/sample_article.html</link>
+      <description>Short RSS summary with limited context.</description>
+      <pubDate>Mon, 18 May 2026 05:20:00 GMT</pubDate>
+    </item>
+    <item>
+      <guid>duplicate-sample-bullish-article-001</guid>
+      <title>Sample Company Wins Major Multi-Year Contract</title>
+      <link>tests/fixtures/sample_article.html</link>
+      <description>Short RSS summary with limited context.</description>
+      <pubDate>Mon, 18 May 2026 05:20:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
