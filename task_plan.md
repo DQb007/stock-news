@@ -1,0 +1,227 @@
+# 股票新闻超级利好邮件推送系统实现计划
+
+## 目标
+
+基于已确认的设计文档，实现一个团队内部使用的美股自选股“超级利好”中文邮件推送系统。
+
+设计文档：
+
+- `docs/superpowers/specs/2026-05-18-stock-news-push-design.md`
+
+## 技术栈假设
+
+- 后端语言：Python 3.12
+- Web/API：FastAPI
+- 数据库：MySQL 8
+- ORM/迁移：SQLAlchemy + Alembic
+- 队列：Redis + RQ workers
+- HTTP 抓取：httpx
+- RSS 解析：feedparser
+- 正文抽取：trafilatura 或 readability-lxml，按可用性选择
+- 邮件：SMTP，配置支持后续替换为 SES/SendGrid/Mailgun
+- AI 评分：通过可配置 provider 调用结构化输出接口
+- 本地运行：Docker Compose 启动 MySQL、Redis、app、worker
+
+## 阶段计划
+
+### Phase 1: 项目骨架与运行环境
+
+状态：pending
+
+任务：
+
+- 创建 Python 项目结构。
+- 添加配置管理，支持 `.env`。
+- 添加 Docker Compose：MySQL、Redis、app、worker。
+- 添加基础日志配置。
+- 添加健康检查命令或 API。
+
+验收：
+
+- 本地可以启动 MySQL 和 Redis。
+- 应用可以读取配置并连接数据库、Redis。
+
+### Phase 2: 数据库模型与迁移
+
+状态：pending
+
+任务：
+
+- 实现设计文档中的核心表。
+- 添加必要唯一约束和索引。
+- 添加 Alembic 初始化迁移。
+- 写入基础 seed 数据结构，例如默认 source trust level。
+
+验收：
+
+- 可以创建完整 MySQL schema。
+- 重复 URL、内容 hash、推送事件有约束保护。
+
+### Phase 3: Watchlist 与 Source 配置
+
+状态：pending
+
+任务：
+
+- 实现自选股配置读取和数据库维护逻辑。
+- 实现数据源配置读取。
+- 提供最小 CLI 或 API 用于列出、添加、启停 watchlist symbols 和 sources。
+
+验收：
+
+- 可以配置美股 ticker。
+- worker 只抓取启用的 ticker 和 source。
+
+### Phase 4: 采集与正文补全
+
+状态：pending
+
+任务：
+
+- 实现 RSS connector，RSS 只作为链接发现入口。
+- 实现 SEC/company IR connector 的接口边界。
+- 实现 `Content Enricher`：抓原文页、提取正文、canonical URL、正文长度和 `content_quality_score`。
+- 对 paywall、短正文、抓取失败做明确状态记录。
+
+验收：
+
+- RSS 短摘要会进入正文补全队列。
+- 正文不足不会进入 AI 评分。
+- 原文 URL 和 canonical URL 可用于去重。
+
+### Phase 5: 标准化与候选规则
+
+状态：pending
+
+任务：
+
+- 实现 ticker/company entity 匹配。
+- 实现 normalized event 创建。
+- 实现超级利好候选规则：
+  - FDA/临床/监管成功。
+  - 财报超预期并上调指引。
+  - 重大合同或关键客户。
+  - 收购/私有化/高溢价交易。
+  - 大额回购或特别股息。
+  - 战略合作。
+  - 重大诉讼或监管胜利。
+
+验收：
+
+- 样本新闻可以命中正确规则。
+- 普通正面新闻不会直接成为推送。
+
+### Phase 6: AI 评分与中文摘要
+
+状态：pending
+
+任务：
+
+- 定义 AI 结构化输出 schema。
+- 实现 AI provider 抽象。
+- 实现提示词版本管理。
+- 输出 `bullish_score`、`confidence_score`、`risk_flags`、中文标题、中文摘要、中文利好理由、中文风险提示。
+- 保存模型版本、提示词版本和证据摘要。
+
+验收：
+
+- AI 输出结构可校验。
+- 英文原文能生成中文邮件素材。
+- AI 失败不会触发推送。
+
+### Phase 7: 决策引擎与去重
+
+状态：pending
+
+任务：
+
+- 实现默认阈值：`bullish_score >= 90`、`confidence_score >= 85`。
+- 实现来源可信等级校验。
+- 实现正文质量校验。
+- 实现严重风险标记阻断。
+- 实现同一 ticker、事件类型、事件时间的推送去重。
+- 为通过和拒绝的候选都写入 `push_decisions`。
+
+验收：
+
+- 被拒绝事件有明确原因。
+- 重复事件不会重复发邮件。
+- RSS 摘要不足的事件不会推送。
+
+### Phase 8: 中文邮件发送
+
+状态：pending
+
+任务：
+
+- 实现中文邮件模板。
+- 实现 SMTP dispatcher。
+- 保存邮件正文快照、发送状态、失败原因和重试次数。
+- 失败只重试邮件发送，不重新评分。
+
+验收：
+
+- 邮件正文解释性内容全部为中文。
+- 英文只出现在原文标题和 URL 来源字段。
+- 邮件失败可以重试并留痕。
+
+### Phase 9: 队列编排与 worker
+
+状态：pending
+
+任务：
+
+- 实现 RQ 队列：
+  - `ingest.fetch`
+  - `news.enrich_content`
+  - `news.normalize`
+  - `news.filter_candidate`
+  - `news.ai_score`
+  - `push.decide`
+  - `email.send`
+  - `dead_letter`
+- 实现任务幂等 key。
+- 实现失败重试和死信转移。
+
+验收：
+
+- 端到端任务可以从抓取走到邮件发送。
+- 重跑同一任务不会产生重复推送。
+
+### Phase 10: 测试、样本与文档
+
+状态：pending
+
+任务：
+
+- 添加规则单元测试。
+- 添加评分 schema 测试。
+- 添加端到端模拟测试。
+- 添加 README：本地启动、配置、运行 worker、添加 ticker、发送测试邮件。
+- 添加样本 fixtures：超级利好、普通利好、传闻、RSS 短摘要、重复新闻。
+
+验收：
+
+- 测试能覆盖核心误报风险。
+- 新人可以按 README 启动 MVP。
+
+## 风险与对策
+
+| 风险 | 对策 |
+| --- | --- |
+| RSS 内容太短 | RSS 只做发现入口，必须进入正文补全 |
+| paywall 导致正文不可用 | 降低正文质量评分，优先寻找 SEC/公司官方来源 |
+| AI 误判利好 | 规则召回 + 结构化评分 + 高阈值 + 风险阻断 |
+| 重复邮件 | content hash、canonical URL、dedupe key、push decision 唯一约束 |
+| 数据源质量不稳定 | source trust level、抓取成功率监控、connector 可插拔 |
+| 邮件失败 | 独立 email queue，只重试发送阶段 |
+
+## 当前状态
+
+实现计划已创建，尚未开始业务代码实现。
+
+## 错误记录
+
+| 错误 | 阶段 | 处理 |
+| --- | --- | --- |
+| `git add` 和 `git commit` 初次遇到 `.git/index.lock` 权限问题 | 设计文档提交 | 使用提升权限完成暂存和提交 |
