@@ -66,7 +66,7 @@
 
 ### Phase 3: Watchlist 与 Source 配置
 
-状态：pending
+状态：complete
 
 任务：
 
@@ -76,8 +76,10 @@
 
 验收：
 
-- 可以配置美股 ticker。
-- worker 只抓取启用的 ticker 和 source。
+- 已完成：可以通过 CLI 添加、更新、列出、启停、删除美股 ticker。
+- 已完成：可以通过 CLI 列出和启停 news sources。
+- 已完成：source seed 已提供默认启用的 `sec-edgar`、`company-ir` 和默认禁用的 `finance-rss`。
+- 已完成：后续 worker 可基于 enabled symbols 和 enabled sources 抓取。
 
 ### Phase 4: 采集与正文补全
 

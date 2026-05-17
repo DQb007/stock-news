@@ -25,3 +25,7 @@
 - 数据库表清单已确认：`watchlist_symbols`、`news_sources`、`raw_items`、`normalized_events`、`candidate_events`、`ai_assessments`、`push_decisions`、`email_deliveries`、`alembic_version`。
 - 已实现 `python -m stock_news.cli seed-defaults`，默认数据源 seed 首次写入 3 条，第二次执行返回 `changed: 0`。
 - Phase 2 验证通过：`ruff check .`、`python -m compileall src migrations`、`alembic current`、MySQL/Redis 连通性检查。
+- Phase 3 已实现 watchlist/source 管理服务和 CLI。
+- 已验证 `symbols upsert/list/set-enabled/delete`，临时测试 ticker `ZZPHASE3TEST` 已删除。
+- 已验证 `sources list/set-enabled`，测试后将 `finance-rss` 恢复为默认禁用状态。
+- Phase 3 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL CLI 操作。

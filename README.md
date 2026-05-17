@@ -81,6 +81,44 @@ python -m alembic current
 python -m stock_news.cli seed-defaults
 ```
 
+## 管理自选股和数据源
+
+添加或更新自选股：
+
+```powershell
+python -m stock_news.cli symbols upsert --ticker AAPL --company-name "Apple Inc." --aliases "Apple" --sector Technology
+```
+
+列出启用的自选股：
+
+```powershell
+python -m stock_news.cli symbols list --enabled true
+```
+
+启停自选股：
+
+```powershell
+python -m stock_news.cli symbols set-enabled --ticker AAPL --enabled false
+```
+
+删除自选股：
+
+```powershell
+python -m stock_news.cli symbols delete --ticker AAPL
+```
+
+列出数据源：
+
+```powershell
+python -m stock_news.cli sources list
+```
+
+启停数据源：
+
+```powershell
+python -m stock_news.cli sources set-enabled --name finance-rss --enabled true
+```
+
 ## 启动 API
 
 ```powershell
