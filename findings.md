@@ -28,7 +28,8 @@
 - Python + FastAPI + SQLAlchemy + Alembic 适合快速构建可审计后端。
 - Redis + RQ 适合 MVP 的队列和 worker 编排。
 - SMTP 作为第一版邮件实现，后续可替换为云邮件服务。
-- Docker Compose 用于降低本地环境启动成本。
+- 服务器本地已部署 MySQL 和 Redis，因此 MVP 不需要 Docker Compose 部署中间件。
+- MySQL/Redis 连接参数应全部通过 `.env` 配置。
 
 ## 待确认但可先按默认推进
 
@@ -36,3 +37,5 @@
 - 初始免费新闻 API 列表。
 - 邮件服务商和发件邮箱。
 - 第一批 watchlist ticker。
+- 服务器本地 MySQL 数据库名、用户名、密码、host、port。
+- 服务器本地 Redis host、port、db、密码。

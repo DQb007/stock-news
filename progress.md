@@ -9,3 +9,5 @@
 - 已创建实现计划文件：`task_plan.md`。
 - 已创建发现记录文件：`findings.md`。
 - 已创建进度记录文件：`progress.md`。
+- 用户补充：服务器本地已部署 MySQL 和 Redis，MVP 不需要 Docker Compose 部署这些中间件。
+- 已更新实现计划，Phase 1 改为配置并连接已有 MySQL/Redis。

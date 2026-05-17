@@ -20,7 +20,8 @@
 - 正文抽取：trafilatura 或 readability-lxml，按可用性选择
 - 邮件：SMTP，配置支持后续替换为 SES/SendGrid/Mailgun
 - AI 评分：通过可配置 provider 调用结构化输出接口
-- 本地运行：Docker Compose 启动 MySQL、Redis、app、worker
+- 运行环境：连接服务器本地已部署的 MySQL 和 Redis
+- 进程管理：MVP 先用命令行启动 app 和 worker，后续可接入 systemd 或 supervisor
 
 ## 阶段计划
 
@@ -32,13 +33,15 @@
 
 - 创建 Python 项目结构。
 - 添加配置管理，支持 `.env`。
-- 添加 Docker Compose：MySQL、Redis、app、worker。
+- 添加 MySQL 和 Redis 连接配置。
+- 添加数据库和 Redis 连通性检查。
+- 提供 app 和 worker 的本地启动命令。
 - 添加基础日志配置。
 - 添加健康检查命令或 API。
 
 验收：
 
-- 本地可以启动 MySQL 和 Redis。
+- 应用可以连接服务器本地已部署的 MySQL 和 Redis。
 - 应用可以读取配置并连接数据库、Redis。
 
 ### Phase 2: 数据库模型与迁移
@@ -197,7 +200,7 @@
 - 添加规则单元测试。
 - 添加评分 schema 测试。
 - 添加端到端模拟测试。
-- 添加 README：本地启动、配置、运行 worker、添加 ticker、发送测试邮件。
+- 添加 README：环境变量配置、数据库迁移、运行 app、运行 worker、添加 ticker、发送测试邮件。
 - 添加样本 fixtures：超级利好、普通利好、传闻、RSS 短摘要、重复新闻。
 
 验收：
@@ -215,10 +218,11 @@
 | 重复邮件 | content hash、canonical URL、dedupe key、push decision 唯一约束 |
 | 数据源质量不稳定 | source trust level、抓取成功率监控、connector 可插拔 |
 | 邮件失败 | 独立 email queue，只重试发送阶段 |
+| 服务器本地 MySQL/Redis 配置差异 | 所有连接参数放入 `.env`，启动前执行连通性检查 |
 
 ## 当前状态
 
-实现计划已创建，尚未开始业务代码实现。
+实现计划已创建；已根据服务器本地已有 MySQL 和 Redis 的实际环境移除 Docker Compose 作为必需部署方式。
 
 ## 错误记录
 
