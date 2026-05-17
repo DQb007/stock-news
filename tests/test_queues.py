@@ -16,3 +16,10 @@ def test_job_id_changes_when_payload_changes() -> None:
     second = job_id_for("ingest_rss", source_name="finance-rss", feed_url="x", limit=2)
 
     assert first != second
+
+
+def test_company_ir_job_id_is_stable() -> None:
+    job_id = job_id_for("ingest_company_ir", limit=20)
+
+    assert job_id == job_id_for("ingest_company_ir", limit=20)
+    assert ":" not in job_id

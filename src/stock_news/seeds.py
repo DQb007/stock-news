@@ -34,7 +34,57 @@ DEFAULT_NEWS_SOURCES = [
         fetch_interval_seconds=300,
         enabled=True,
         config_json={
-            "description": "Company investor relations pages and official press releases."
+            "description": "Company investor relations pages and official press releases.",
+            "official_sources": [
+                {
+                    "ticker": "AAPL",
+                    "label": "Apple Newsroom",
+                    "feed_url": "https://www.apple.com/newsroom/rss-feed.rss",
+                },
+                {
+                    "ticker": "MSFT",
+                    "label": "Microsoft Source",
+                    "feed_url": "https://news.microsoft.com/source/feed/",
+                },
+                {
+                    "ticker": "MSFT",
+                    "label": "Official Microsoft Blog",
+                    "feed_url": "https://blogs.microsoft.com/feed/",
+                },
+                {
+                    "ticker": "GOOGL",
+                    "label": "Google Keyword",
+                    "feed_url": "https://blog.google/rss/",
+                },
+                {
+                    "ticker": "GOOGL",
+                    "label": "Alphabet Blog",
+                    "feed_url": "https://blog.google/alphabet/rss/",
+                },
+                {
+                    "ticker": "AMZN",
+                    "label": "Amazon News",
+                    "feed_url": "https://www.aboutamazon.com/news/rss",
+                },
+                {
+                    "ticker": "NVDA",
+                    "label": "NVIDIA Newsroom",
+                    "page_url": "https://nvidianews.nvidia.com/news/latest",
+                    "link_include_patterns": ["/news/"],
+                },
+                {
+                    "ticker": "META",
+                    "label": "Meta Newsroom",
+                    "page_url": "https://about.fb.com/news/",
+                    "link_include_patterns": ["/news/"],
+                },
+                {
+                    "ticker": "TSLA",
+                    "label": "Tesla Blog",
+                    "page_url": "https://www.tesla.com/blog",
+                    "link_include_patterns": ["/blog/"],
+                },
+            ],
         },
     ),
     DefaultNewsSource(

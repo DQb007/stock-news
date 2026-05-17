@@ -172,6 +172,12 @@ RSS 只作为发现入口，写入标题、摘要和原文链接：
 python -m stock_news.cli ingest rss --source-name finance-rss --feed-url "https://example.com/feed.xml" --limit 10
 ```
 
+抓取已配置的公司官方新闻源：
+
+```powershell
+python -m stock_news.cli ingest company-ir --limit 20
+```
+
 查看原始新闻：
 
 ```powershell
@@ -352,6 +358,12 @@ python -m stock_news.cli queue status
 
 ```powershell
 python -m stock_news.cli queue enqueue-rss --source-name finance-rss --feed-url "https://example.com/feed.xml" --limit 10
+```
+
+入队公司官方新闻源抓取任务：
+
+```powershell
+python -m stock_news.cli queue enqueue-company-ir --limit 20
 ```
 
 入队单个阶段任务：

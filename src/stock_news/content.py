@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import httpx
 import trafilatura
@@ -41,7 +42,10 @@ def read_url_or_file(location: str, *, timeout_seconds: float = 15.0) -> str:
         return response.text
 
     if parsed.scheme == "file":
-        path = Path(parsed.path)
+        path_text = unquote(parsed.path)
+        if os.name == "nt" and len(path_text) >= 3 and path_text[0] == "/" and path_text[2] == ":":
+            path_text = path_text[1:]
+        path = Path(path_text)
     else:
         path = Path(location)
 

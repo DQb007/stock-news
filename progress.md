@@ -83,3 +83,5 @@
 - README 已补充测试与本地验证命令，并将当前进度更新为 Phase 1 到 Phase 10。
 - 已新增收件人表设计文档：`docs/superpowers/specs/2026-05-18-email-recipients-design.md`。
 - 开始实现收件人数据库管理：新增 `email_recipients` 表迁移、`email_deliveries.recipient_snapshot_json` 快照字段、收件人 CRUD 服务、CLI 和邮件发送数据库优先读取逻辑。
+- 已新增公司官方新闻源 connector 设计文档：`docs/superpowers/specs/2026-05-18-company-ir-connector-design.md`。
+- 开始实现 `company-ir` 官方源抓取：七姐妹官方 feed/page 配置、`ingest company-ir`、`queue enqueue-company-ir` 和 RQ 链路接入。

@@ -6,6 +6,10 @@ from typing import Any
 from rq import Queue
 
 from stock_news.ai import assess_candidate_event, assessment_result_to_dict
+from stock_news.company_ir import (
+    company_ir_result_to_dict,
+    ingest_company_ir_sources,
+)
 from stock_news.config import get_settings
 from stock_news.db import SessionLocal
 from stock_news.decisions import decide_ai_assessment, decision_result_to_dict
@@ -81,6 +85,17 @@ def enqueue_ingest_rss_job(
         task_name="ingest_rss",
         func=ingest_rss_job,
         kwargs={"source_name": source_name, "feed_url": feed_url, "limit": limit},
+        on_failure=dead_letter_callback,
+    )
+
+
+def enqueue_ingest_company_ir_job(*, limit: int = 20) -> EnqueueResult:
+    settings = get_settings()
+    return enqueue_task(
+        settings,
+        task_name="ingest_company_ir",
+        func=ingest_company_ir_job,
+        kwargs={"limit": limit},
         on_failure=dead_letter_callback,
     )
 
@@ -170,6 +185,20 @@ def ingest_rss_job(
         else []
     )
     return {"result": ingest_result_to_dict(result), "enqueued": _enqueue_many(enqueued)}
+
+
+def ingest_company_ir_job(*, limit: int = 20, chain: bool = True) -> dict[str, Any]:
+    with SessionLocal() as session:
+        result = ingest_company_ir_sources(session, limit=limit)
+    enqueued = (
+        [
+            enqueue_enrich_raw_item_job(raw_item_id=raw_item_id)
+            for raw_item_id in result.raw_item_ids
+        ]
+        if chain
+        else []
+    )
+    return {"result": company_ir_result_to_dict(result), "enqueued": _enqueue_many(enqueued)}
 
 
 def enrich_raw_item_job(*, raw_item_id: int, chain: bool = True) -> dict[str, Any]:

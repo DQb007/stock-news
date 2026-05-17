@@ -91,6 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
     ingest_list.add_argument("--limit", type=int, default=20)
     ingest_delete = ingest_subparsers.add_parser("delete-raw-item", help="Delete one raw item.")
     ingest_delete.add_argument("--raw-item-id", type=int, required=True)
+    ingest_company_ir = ingest_subparsers.add_parser(
+        "company-ir", help="Discover raw items from configured company IR sources."
+    )
+    ingest_company_ir.add_argument("--limit", type=int, default=20)
 
     normalize_parser = subparsers.add_parser("normalize", help="Normalize enriched raw items.")
     normalize_subparsers = normalize_parser.add_subparsers(
@@ -174,6 +178,10 @@ def build_parser() -> argparse.ArgumentParser:
     queue_rss.add_argument("--source-name", default="finance-rss")
     queue_rss.add_argument("--feed-url", required=True)
     queue_rss.add_argument("--limit", type=int, default=None)
+    queue_company_ir = queue_subparsers.add_parser(
+        "enqueue-company-ir", help="Enqueue configured company IR ingestion."
+    )
+    queue_company_ir.add_argument("--limit", type=int, default=20)
     queue_enrich = queue_subparsers.add_parser("enqueue-enrich", help="Enqueue enrichment.")
     queue_enrich.add_argument("--raw-item-id", type=int, required=True)
     queue_normalize = queue_subparsers.add_parser("enqueue-normalize", help="Enqueue normalize.")
@@ -326,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                 return _print_json({"deleted": deleted, "email": normalized_email})
 
     if args.command == "ingest":
+        from stock_news.company_ir import company_ir_result_to_dict, ingest_company_ir_sources
         from stock_news.db import SessionLocal
         from stock_news.ingestion import (
             delete_raw_item,
@@ -363,6 +372,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.ingest_command == "delete-raw-item":
                 deleted = delete_raw_item(session, raw_item_id=args.raw_item_id)
                 return _print_json({"deleted": deleted, "raw_item_id": args.raw_item_id})
+            if args.ingest_command == "company-ir":
+                result = ingest_company_ir_sources(session, limit=args.limit)
+                return _print_json(company_ir_result_to_dict(result))
 
     if args.command == "normalize":
         from stock_news.db import SessionLocal
@@ -550,6 +562,7 @@ def main(argv: list[str] | None = None) -> int:
             enqueue_decide_ai_assessment_job,
             enqueue_enrich_raw_item_job,
             enqueue_filter_candidate_event_job,
+            enqueue_ingest_company_ir_job,
             enqueue_ingest_rss_job,
             enqueue_normalize_raw_item_job,
             enqueue_send_push_email_job,
@@ -574,6 +587,9 @@ def main(argv: list[str] | None = None) -> int:
                 feed_url=args.feed_url,
                 limit=args.limit,
             )
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-company-ir":
+            result = enqueue_ingest_company_ir_job(limit=args.limit)
             return _print_json(enqueue_result_to_dict(result))
         if args.queue_command == "enqueue-enrich":
             result = enqueue_enrich_raw_item_job(raw_item_id=args.raw_item_id)
