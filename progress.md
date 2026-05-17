@@ -11,3 +11,10 @@
 - 已创建进度记录文件：`progress.md`。
 - 用户补充：服务器本地已部署 MySQL 和 Redis，MVP 不需要 Docker Compose 部署这些中间件。
 - 已更新实现计划，Phase 1 改为配置并连接已有 MySQL/Redis。
+- 开始 Phase 1：已创建 Python 项目骨架、配置加载、日志、健康检查、CLI、worker 入口和 `.env.example`。
+- 验证发现：项目使用 `src/` layout，未执行 `python -m pip install -e .[dev]` 前，直接运行 `python -m stock_news.cli` 找不到包；本地验证需先安装或临时设置 `PYTHONPATH=src`。
+- Phase 1 依赖安装首次失败：pip 构建 `sgmllib3k` wheel 时写入用户缓存目录被拒绝，并出现一次 PyPI 读取超时；下一步使用 `.venv` 内 pip 加 `--no-cache-dir` 重试。
+- Phase 1 依赖安装已通过：`.venv\Scripts\python -m pip install --no-cache-dir -e .[dev]`。
+- Phase 1 静态验证已通过：`ruff check .` 和 `python -m compileall src`。
+- Phase 1 CLI 验证已通过：`python -m stock_news.cli --help` 和 `print-config`。
+- Phase 1 连通性检查命令可执行，但默认 `127.0.0.1:3306` 和 `127.0.0.1:6379` 被拒绝；需要 `.env` 填入服务器本地真实 MySQL/Redis 参数后复测。

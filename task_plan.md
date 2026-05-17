@@ -27,7 +27,7 @@
 
 ### Phase 1: 项目骨架与运行环境
 
-状态：pending
+状态：in_progress，代码已实现，等待填入服务器本地 MySQL/Redis `.env` 参数后完成真实连通性验收
 
 任务：
 
@@ -41,8 +41,10 @@
 
 验收：
 
-- 应用可以连接服务器本地已部署的 MySQL 和 Redis。
-- 应用可以读取配置并连接数据库、Redis。
+- 已完成：应用可以读取配置。
+- 已完成：CLI、FastAPI app、worker 入口可启动。
+- 已完成：MySQL/Redis 连通性检查命令可执行并返回结构化结果。
+- 待完成：填入服务器本地 MySQL/Redis 真实 `.env` 参数后，确认连通性检查为 `ok`。
 
 ### Phase 2: 数据库模型与迁移
 
@@ -229,3 +231,5 @@
 | 错误 | 阶段 | 处理 |
 | --- | --- | --- |
 | `git add` 和 `git commit` 初次遇到 `.git/index.lock` 权限问题 | 设计文档提交 | 使用提升权限完成暂存和提交 |
+| `pip install -e .[dev]` 构建 `sgmllib3k` wheel 时写入用户 pip cache 权限被拒绝 | Phase 1 依赖安装验证 | 改用 `.venv` 内 pip 并添加 `--no-cache-dir` |
+| 默认 `127.0.0.1:3306` 和 `127.0.0.1:6379` 连接被拒绝 | Phase 1 连通性验证 | 代码正常返回结构化错误；需要填入服务器本地真实 MySQL/Redis 配置后复测 |
