@@ -102,7 +102,7 @@
 
 ### Phase 5: 标准化与候选规则
 
-状态：pending
+状态：complete
 
 任务：
 
@@ -119,8 +119,10 @@
 
 验收：
 
-- 样本新闻可以命中正确规则。
-- 普通正面新闻不会直接成为推送。
+- 已完成：补全后的 raw item 可以匹配启用自选股并生成 normalized event。
+- 已完成：重大合同 fixture 命中 `MAJOR_CONTRACT_OR_CUSTOMER` 规则，证据包含 major/multi-year contract、large enterprise customer、committed minimum purchases。
+- 已完成：候选规则会跳过 rumor、unconfirmed、sponsored、non-binding 等弱信号，同时不会误伤 `not a rumor`、`not sponsored` 这类否定说明。
+- 已完成：测试产生的候选事件、标准化事件、raw item 和临时自选股已清理。
 
 ### Phase 6: AI 评分与中文摘要
 
@@ -239,3 +241,4 @@
 | `git add` 和 `git commit` 初次遇到 `.git/index.lock` 权限问题 | 设计文档提交 | 使用提升权限完成暂存和提交 |
 | `pip install -e .[dev]` 构建 `sgmllib3k` wheel 时写入用户 pip cache 权限被拒绝 | Phase 1 依赖安装验证 | 改用 `.venv` 内 pip 并添加 `--no-cache-dir` |
 | 默认 `127.0.0.1:3306` 和 `127.0.0.1:6379` 连接被拒绝 | Phase 1 连通性验证 | 代码正常返回结构化错误；需要填入服务器本地真实 MySQL/Redis 配置后复测 |
+| 删除 normalized event 时 SQLAlchemy 尝试把 `candidate_events.normalized_event_id` 置空，触发 NOT NULL 约束 | Phase 5 测试数据清理 | 为 ORM relationship 增加 `cascade="all, delete-orphan"` 和 `passive_deletes=True` |

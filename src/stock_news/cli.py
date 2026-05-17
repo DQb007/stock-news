@@ -66,6 +66,40 @@ def build_parser() -> argparse.ArgumentParser:
     ingest_list.add_argument("--limit", type=int, default=20)
     ingest_delete = ingest_subparsers.add_parser("delete-raw-item", help="Delete one raw item.")
     ingest_delete.add_argument("--raw-item-id", type=int, required=True)
+
+    normalize_parser = subparsers.add_parser("normalize", help="Normalize enriched raw items.")
+    normalize_subparsers = normalize_parser.add_subparsers(
+        dest="normalize_command", required=True
+    )
+    normalize_one = normalize_subparsers.add_parser("one", help="Normalize one raw item.")
+    normalize_one.add_argument("--raw-item-id", type=int, required=True)
+    normalize_pending = normalize_subparsers.add_parser(
+        "pending", help="Normalize pending enriched raw items."
+    )
+    normalize_pending.add_argument("--limit", type=int, default=20)
+    normalize_list = normalize_subparsers.add_parser("events", help="List normalized events.")
+    normalize_list.add_argument("--ticker", default="")
+    normalize_list.add_argument("--limit", type=int, default=20)
+    normalize_delete = normalize_subparsers.add_parser(
+        "delete-event", help="Delete one normalized event."
+    )
+    normalize_delete.add_argument("--normalized-event-id", type=int, required=True)
+
+    candidates_parser = subparsers.add_parser("candidates", help="Apply candidate rules.")
+    candidates_subparsers = candidates_parser.add_subparsers(
+        dest="candidates_command", required=True
+    )
+    candidates_one = candidates_subparsers.add_parser(
+        "filter", help="Apply rules to one normalized event."
+    )
+    candidates_one.add_argument("--normalized-event-id", type=int, required=True)
+    candidates_pending = candidates_subparsers.add_parser(
+        "filter-pending", help="Apply rules to normalized events."
+    )
+    candidates_pending.add_argument("--limit", type=int, default=20)
+    candidates_list = candidates_subparsers.add_parser("list", help="List candidate events.")
+    candidates_list.add_argument("--event-type", default="")
+    candidates_list.add_argument("--limit", type=int, default=20)
     return parser
 
 
@@ -199,6 +233,71 @@ def main(argv: list[str] | None = None) -> int:
             if args.ingest_command == "delete-raw-item":
                 deleted = delete_raw_item(session, raw_item_id=args.raw_item_id)
                 return _print_json({"deleted": deleted, "raw_item_id": args.raw_item_id})
+
+    if args.command == "normalize":
+        from stock_news.db import SessionLocal
+        from stock_news.normalization import (
+            delete_normalized_event,
+            list_normalized_events,
+            normalize_pending_raw_items,
+            normalize_raw_item,
+            normalize_result_to_dict,
+            normalized_event_to_dict,
+        )
+
+        with SessionLocal() as session:
+            if args.normalize_command == "one":
+                result = normalize_raw_item(session, raw_item_id=args.raw_item_id)
+                return _print_json(normalize_result_to_dict(result))
+            if args.normalize_command == "pending":
+                results = normalize_pending_raw_items(session, limit=args.limit)
+                return _print_json([normalize_result_to_dict(result) for result in results])
+            if args.normalize_command == "events":
+                events = list_normalized_events(
+                    session,
+                    ticker=args.ticker or None,
+                    limit=args.limit,
+                )
+                return _print_json([normalized_event_to_dict(event) for event in events])
+            if args.normalize_command == "delete-event":
+                deleted = delete_normalized_event(
+                    session, normalized_event_id=args.normalized_event_id
+                )
+                return _print_json(
+                    {"deleted": deleted, "normalized_event_id": args.normalized_event_id}
+                )
+
+    if args.command == "candidates":
+        from stock_news.db import SessionLocal
+        from stock_news.rules import (
+            candidate_event_to_dict,
+            candidate_filter_result_to_dict,
+            filter_candidate_event,
+            filter_pending_normalized_events,
+            list_candidate_events,
+        )
+
+        with SessionLocal() as session:
+            if args.candidates_command == "filter":
+                result = filter_candidate_event(
+                    session,
+                    normalized_event_id=args.normalized_event_id,
+                )
+                return _print_json(candidate_filter_result_to_dict(result))
+            if args.candidates_command == "filter-pending":
+                results = filter_pending_normalized_events(session, limit=args.limit)
+                return _print_json(
+                    [candidate_filter_result_to_dict(result) for result in results]
+                )
+            if args.candidates_command == "list":
+                candidates = list_candidate_events(
+                    session,
+                    event_type=args.event_type or None,
+                    limit=args.limit,
+                )
+                return _print_json(
+                    [candidate_event_to_dict(candidate) for candidate in candidates]
+                )
 
     if args.command == "check":
         if args.target == "mysql":

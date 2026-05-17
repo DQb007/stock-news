@@ -35,3 +35,10 @@
 - 重复采集同一 RSS fixture 返回 `created: 0, skipped: 1`。
 - 测试 raw item 已清理，复查 `ingest raw-items` 返回空列表。
 - Phase 4 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL ingestion/enrichment CLI 操作。
+- Phase 5 测试发现：删除 normalized event 时 ORM 未配置级联，导致 `candidate_events.normalized_event_id` 被置空并触发 MySQL NOT NULL 约束。
+- 已为 RawItem -> NormalizedEvent、NormalizedEvent -> CandidateEvent、CandidateEvent -> AIAssessment、AIAssessment -> PushDecision、PushDecision -> EmailDelivery 配置 ORM 级联删除。
+- Phase 5 已实现 normalization 服务和 candidate rule 服务。
+- 新增 CLI：`normalize one/pending/events/delete-event`、`candidates filter/filter-pending/list`。
+- 使用 fixture 验证：raw item -> normalized event -> candidate event 流程通过，重大合同样本命中 `MAJOR_CONTRACT_OR_CUSTOMER`。
+- 测试数据已清理，复查 candidates、normalized events、raw items、symbols 均为空。
+- Phase 5 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL 标准化与候选规则 CLI 操作。

@@ -151,6 +151,38 @@ python -m stock_news.cli ingest enrich-pending --limit 20
 python -m stock_news.cli ingest delete-raw-item --raw-item-id 1
 ```
 
+## 标准化与候选规则
+
+把补全后的原始新闻标准化为内部事件：
+
+```powershell
+python -m stock_news.cli normalize one --raw-item-id 1
+```
+
+批量标准化待处理新闻：
+
+```powershell
+python -m stock_news.cli normalize pending --limit 20
+```
+
+查看标准化事件：
+
+```powershell
+python -m stock_news.cli normalize events --ticker AAPL
+```
+
+对标准化事件执行超级利好候选规则：
+
+```powershell
+python -m stock_news.cli candidates filter --normalized-event-id 1
+```
+
+查看候选事件：
+
+```powershell
+python -m stock_news.cli candidates list
+```
+
 ## 启动 API
 
 ```powershell

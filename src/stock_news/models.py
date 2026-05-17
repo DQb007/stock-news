@@ -98,7 +98,9 @@ class RawItem(TimestampMixin, Base):
     canonical_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     source: Mapped[NewsSource] = relationship(back_populates="raw_items")
-    normalized_events: Mapped[list[NormalizedEvent]] = relationship(back_populates="raw_item")
+    normalized_events: Mapped[list[NormalizedEvent]] = relationship(
+        back_populates="raw_item", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     __table_args__ = (
         UniqueConstraint("content_hash", name="uq_raw_items_content_hash"),
@@ -126,7 +128,9 @@ class NormalizedEvent(TimestampMixin, Base):
     dedupe_key: Mapped[str] = mapped_column(String(128), nullable=False)
 
     raw_item: Mapped[RawItem] = relationship(back_populates="normalized_events")
-    candidate_events: Mapped[list[CandidateEvent]] = relationship(back_populates="normalized_event")
+    candidate_events: Mapped[list[CandidateEvent]] = relationship(
+        back_populates="normalized_event", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     __table_args__ = (
         UniqueConstraint("dedupe_key", name="uq_normalized_events_dedupe_key"),
@@ -149,7 +153,9 @@ class CandidateEvent(TimestampMixin, Base):
     evidence_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     normalized_event: Mapped[NormalizedEvent] = relationship(back_populates="candidate_events")
-    ai_assessments: Mapped[list[AIAssessment]] = relationship(back_populates="candidate_event")
+    ai_assessments: Mapped[list[AIAssessment]] = relationship(
+        back_populates="candidate_event", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     __table_args__ = (
         UniqueConstraint(
@@ -181,7 +187,9 @@ class AIAssessment(TimestampMixin, Base):
     prompt_version: Mapped[str] = mapped_column(String(128), nullable=False)
 
     candidate_event: Mapped[CandidateEvent] = relationship(back_populates="ai_assessments")
-    push_decision: Mapped[PushDecision | None] = relationship(back_populates="ai_assessment")
+    push_decision: Mapped[PushDecision | None] = relationship(
+        back_populates="ai_assessment", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     __table_args__ = (
         Index("ix_ai_assessments_candidate_event_id", "candidate_event_id"),
@@ -204,7 +212,9 @@ class PushDecision(Base):
     )
 
     ai_assessment: Mapped[AIAssessment] = relationship(back_populates="push_decision")
-    email_delivery: Mapped[EmailDelivery | None] = relationship(back_populates="push_decision")
+    email_delivery: Mapped[EmailDelivery | None] = relationship(
+        back_populates="push_decision", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     __table_args__ = (
         UniqueConstraint("ai_assessment_id", name="uq_push_decisions_ai_assessment"),
