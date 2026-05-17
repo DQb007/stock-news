@@ -48,6 +48,24 @@ def build_parser() -> argparse.ArgumentParser:
     sources_set = sources_subparsers.add_parser("set-enabled", help="Enable or disable a source.")
     sources_set.add_argument("--name", required=True)
     sources_set.add_argument("--enabled", choices=["true", "false"], required=True)
+
+    ingest_parser = subparsers.add_parser("ingest", help="Fetch and enrich news items.")
+    ingest_subparsers = ingest_parser.add_subparsers(dest="ingest_command", required=True)
+    ingest_rss = ingest_subparsers.add_parser("rss", help="Discover raw items from an RSS feed.")
+    ingest_rss.add_argument("--source-name", default="finance-rss")
+    ingest_rss.add_argument("--feed-url", required=True)
+    ingest_rss.add_argument("--limit", type=int, default=None)
+    ingest_enrich = ingest_subparsers.add_parser("enrich", help="Enrich one raw item.")
+    ingest_enrich.add_argument("--raw-item-id", type=int, required=True)
+    ingest_enrich_pending = ingest_subparsers.add_parser(
+        "enrich-pending", help="Enrich pending raw items."
+    )
+    ingest_enrich_pending.add_argument("--limit", type=int, default=20)
+    ingest_list = ingest_subparsers.add_parser("raw-items", help="List raw items.")
+    ingest_list.add_argument("--status", default="")
+    ingest_list.add_argument("--limit", type=int, default=20)
+    ingest_delete = ingest_subparsers.add_parser("delete-raw-item", help="Delete one raw item.")
+    ingest_delete.add_argument("--raw-item-id", type=int, required=True)
     return parser
 
 
@@ -142,6 +160,45 @@ def main(argv: list[str] | None = None) -> int:
                     enabled=_parse_bool(args.enabled),
                 )
                 return _print_json(source_to_dict(source))
+
+    if args.command == "ingest":
+        from stock_news.db import SessionLocal
+        from stock_news.ingestion import (
+            delete_raw_item,
+            enrich_pending_raw_items,
+            enrich_raw_item,
+            enrich_result_to_dict,
+            ingest_result_to_dict,
+            ingest_rss_feed,
+            list_raw_items,
+            raw_item_to_dict,
+        )
+
+        with SessionLocal() as session:
+            if args.ingest_command == "rss":
+                result = ingest_rss_feed(
+                    session,
+                    source_name=args.source_name,
+                    feed_url=args.feed_url,
+                    limit=args.limit,
+                )
+                return _print_json(ingest_result_to_dict(result))
+            if args.ingest_command == "enrich":
+                result = enrich_raw_item(session, raw_item_id=args.raw_item_id)
+                return _print_json(enrich_result_to_dict(result))
+            if args.ingest_command == "enrich-pending":
+                results = enrich_pending_raw_items(session, limit=args.limit)
+                return _print_json([enrich_result_to_dict(result) for result in results])
+            if args.ingest_command == "raw-items":
+                raw_items = list_raw_items(
+                    session,
+                    status=args.status or None,
+                    limit=args.limit,
+                )
+                return _print_json([raw_item_to_dict(raw_item) for raw_item in raw_items])
+            if args.ingest_command == "delete-raw-item":
+                deleted = delete_raw_item(session, raw_item_id=args.raw_item_id)
+                return _print_json({"deleted": deleted, "raw_item_id": args.raw_item_id})
 
     if args.command == "check":
         if args.target == "mysql":

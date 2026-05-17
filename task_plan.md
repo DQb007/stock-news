@@ -83,7 +83,7 @@
 
 ### Phase 4: 采集与正文补全
 
-状态：pending
+状态：complete
 
 任务：
 
@@ -94,9 +94,11 @@
 
 验收：
 
-- RSS 短摘要会进入正文补全队列。
-- 正文不足不会进入 AI 评分。
-- 原文 URL 和 canonical URL 可用于去重。
+- 已完成：RSS 短摘要可作为发现入口写入 `raw_items`，状态为 `discovered`。
+- 已完成：正文补全会抓取原文 URL，抽取正文、canonical URL 和 `content_quality_score`。
+- 已完成：正文质量不足时会标记为 `content_too_short`，抓取失败会标记为 `article_fetch_failed`，不会被视为可评分正文。
+- 已完成：重复 RSS item 会基于内容 hash 跳过，不重复写入。
+- 已完成：本地 fixture 验证通过，测试 raw item 已清理。
 
 ### Phase 5: 标准化与候选规则
 

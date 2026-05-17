@@ -119,6 +119,38 @@ python -m stock_news.cli sources list
 python -m stock_news.cli sources set-enabled --name finance-rss --enabled true
 ```
 
+## RSS 发现与正文补全
+
+RSS 只作为发现入口，写入标题、摘要和原文链接：
+
+```powershell
+python -m stock_news.cli ingest rss --source-name finance-rss --feed-url "https://example.com/feed.xml" --limit 10
+```
+
+查看原始新闻：
+
+```powershell
+python -m stock_news.cli ingest raw-items --status discovered
+```
+
+补全单条原文正文：
+
+```powershell
+python -m stock_news.cli ingest enrich --raw-item-id 1
+```
+
+批量补全待处理正文：
+
+```powershell
+python -m stock_news.cli ingest enrich-pending --limit 20
+```
+
+删除原始新闻：
+
+```powershell
+python -m stock_news.cli ingest delete-raw-item --raw-item-id 1
+```
+
 ## 启动 API
 
 ```powershell

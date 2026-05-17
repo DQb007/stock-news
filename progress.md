@@ -29,3 +29,9 @@
 - 已验证 `symbols upsert/list/set-enabled/delete`，临时测试 ticker `ZZPHASE3TEST` 已删除。
 - 已验证 `sources list/set-enabled`，测试后将 `finance-rss` 恢复为默认禁用状态。
 - Phase 3 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL CLI 操作。
+- Phase 4 已实现 RSS 发现入口和正文补全服务。
+- 新增 CLI：`ingest rss`、`ingest enrich`、`ingest enrich-pending`、`ingest raw-items`、`ingest delete-raw-item`。
+- 使用本地 fixture 验证 RSS 短摘要写入 `raw_items`，正文补全状态为 `enriched`，质量分为 75，并提取 canonical URL。
+- 重复采集同一 RSS fixture 返回 `created: 0, skipped: 1`。
+- 测试 raw item 已清理，复查 `ingest raw-items` 返回空列表。
+- Phase 4 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL ingestion/enrichment CLI 操作。
