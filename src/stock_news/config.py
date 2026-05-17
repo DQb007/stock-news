@@ -59,6 +59,8 @@ class Settings:
     smtp_username: str
     smtp_password: str
     smtp_from: str
+    smtp_recipients: str
+    smtp_recipient_group: str
     smtp_use_tls: bool
 
     ai_provider: str
@@ -102,6 +104,8 @@ class Settings:
             "smtp_username": self.smtp_username,
             "smtp_password": "***" if self.smtp_password else "",
             "smtp_from": self.smtp_from,
+            "smtp_recipients": self.smtp_recipients,
+            "smtp_recipient_group": self.smtp_recipient_group,
             "smtp_use_tls": self.smtp_use_tls,
             "ai_provider": self.ai_provider,
             "ai_model": self.ai_model,
@@ -130,6 +134,8 @@ def get_settings() -> Settings:
         smtp_username=os.getenv("SMTP_USERNAME", ""),
         smtp_password=os.getenv("SMTP_PASSWORD", ""),
         smtp_from=os.getenv("SMTP_FROM", ""),
+        smtp_recipients=os.getenv("SMTP_RECIPIENTS", ""),
+        smtp_recipient_group=os.getenv("SMTP_RECIPIENT_GROUP", "internal-team"),
         smtp_use_tls=_bool_env("SMTP_USE_TLS", True),
         ai_provider=os.getenv("AI_PROVIDER", ""),
         ai_model=os.getenv("AI_MODEL", ""),

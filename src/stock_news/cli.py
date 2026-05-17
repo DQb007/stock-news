@@ -126,6 +126,20 @@ def build_parser() -> argparse.ArgumentParser:
     decisions_list = decisions_subparsers.add_parser("list", help="List push decisions.")
     decisions_list.add_argument("--should-push", choices=["all", "true", "false"], default="all")
     decisions_list.add_argument("--limit", type=int, default=20)
+
+    email_parser = subparsers.add_parser("email", help="Send Chinese push emails.")
+    email_subparsers = email_parser.add_subparsers(dest="email_command", required=True)
+    email_preview = email_subparsers.add_parser("preview", help="Preview one email body.")
+    email_preview.add_argument("--push-decision-id", type=int, required=True)
+    email_send = email_subparsers.add_parser("send", help="Send one approved push email.")
+    email_send.add_argument("--push-decision-id", type=int, required=True)
+    email_pending = email_subparsers.add_parser("send-pending", help="Send pending emails.")
+    email_pending.add_argument("--limit", type=int, default=20)
+    email_retry = email_subparsers.add_parser("retry", help="Retry one failed email delivery.")
+    email_retry.add_argument("--email-delivery-id", type=int, required=True)
+    email_list = email_subparsers.add_parser("list", help="List email deliveries.")
+    email_list.add_argument("--status", default="")
+    email_list.add_argument("--limit", type=int, default=20)
     return parser
 
 
@@ -386,6 +400,56 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return _print_json(
                     [push_decision_to_dict(decision) for decision in decisions]
+                )
+
+    if args.command == "email":
+        from stock_news.db import SessionLocal
+        from stock_news.email import (
+            email_delivery_to_dict,
+            email_preview_to_dict,
+            email_send_result_to_dict,
+            list_email_deliveries,
+            retry_failed_email,
+            send_pending_push_emails,
+            send_push_email,
+        )
+        from stock_news.models import PushDecision
+
+        with SessionLocal() as session:
+            if args.email_command == "preview":
+                decision = session.get(PushDecision, args.push_decision_id)
+                if decision is None:
+                    raise ValueError(f"push decision not found: {args.push_decision_id}")
+                return _print_json(email_preview_to_dict(decision))
+            if args.email_command == "send":
+                result = send_push_email(
+                    session,
+                    push_decision_id=args.push_decision_id,
+                    settings=settings,
+                )
+                return _print_json(email_send_result_to_dict(result))
+            if args.email_command == "send-pending":
+                results = send_pending_push_emails(
+                    session,
+                    settings=settings,
+                    limit=args.limit,
+                )
+                return _print_json([email_send_result_to_dict(result) for result in results])
+            if args.email_command == "retry":
+                result = retry_failed_email(
+                    session,
+                    email_delivery_id=args.email_delivery_id,
+                    settings=settings,
+                )
+                return _print_json(email_send_result_to_dict(result))
+            if args.email_command == "list":
+                deliveries = list_email_deliveries(
+                    session,
+                    status=args.status or None,
+                    limit=args.limit,
+                )
+                return _print_json(
+                    [email_delivery_to_dict(delivery) for delivery in deliveries]
                 )
 
     if args.command == "check":

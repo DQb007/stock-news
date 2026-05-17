@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 到 Phase 7，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分到推送决策与去重的 MVP 链路：
+已完成 Phase 1 到 Phase 8，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分、推送决策到中文邮件发送的 MVP 链路：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -18,6 +18,7 @@
 - 标准化事件和超级利好候选规则。
 - AI/provider 抽象、本地启发式评分、中文邮件素材字段。
 - 推送决策引擎、高阈值过滤、风险阻断和同事件去重。
+- 中文邮件模板、SMTP 发送、失败留痕和邮件重试。
 
 ## 环境配置
 
@@ -40,6 +41,15 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_DB=0
 REDIS_PASSWORD=
+
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM=
+SMTP_RECIPIENTS=
+SMTP_RECIPIENT_GROUP=internal-team
+SMTP_USE_TLS=true
 
 AI_PROVIDER=heuristic
 AI_MODEL=
@@ -242,6 +252,40 @@ python -m stock_news.cli decisions list
 
 ```powershell
 python -m stock_news.cli decisions list --should-push true
+```
+
+## 中文邮件发送
+
+邮件只会发送 `should_push=true` 的推送决策。邮件正文的解释性内容使用中文，英文仅保留在股票代码、公司名、来源名、原文标题和 URL 等必要字段里。发送失败会写入 `email_deliveries`，后续重试只重试邮件发送，不重新评分、不重新决策。
+
+预览邮件正文：
+
+```powershell
+python -m stock_news.cli email preview --push-decision-id 1
+```
+
+发送单条通过决策：
+
+```powershell
+python -m stock_news.cli email send --push-decision-id 1
+```
+
+批量发送待发送邮件：
+
+```powershell
+python -m stock_news.cli email send-pending --limit 20
+```
+
+重试失败邮件：
+
+```powershell
+python -m stock_news.cli email retry --email-delivery-id 1
+```
+
+查看邮件发送记录：
+
+```powershell
+python -m stock_news.cli email list
 ```
 
 ## 启动 API

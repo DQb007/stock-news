@@ -60,3 +60,12 @@
 - 使用临时 `company-ir` 高可信测试记录验证通过路径：重大合同样本通过决策，`should_push: true`。
 - 使用第二条同 ticker、事件类型和事件时间的高可信测试记录验证去重路径：重复样本被拒绝，原因是已存在通过推送的同类事件。
 - Phase 7 测试数据已清理，复查 push decisions、ai assessments、candidates、normalized events、raw items、symbols 均为空。
+- Phase 8 已实现中文邮件模板和 SMTP dispatcher，支持 587 STARTTLS 和 465 SMTP SSL。
+- 新增邮件配置：`SMTP_RECIPIENTS` 和 `SMTP_RECIPIENT_GROUP`。
+- 新增 CLI：`email preview`、`email send`、`email send-pending`、`email retry`、`email list`。
+- 邮件只会发送 `should_push=true` 的推送决策；未通过决策执行发送会返回 `skipped`，不会创建发送记录。
+- 邮件正文解释性内容已收紧为中文，英文只保留在股票代码、公司名、来源名、原文标题和 URL 等必要字段。
+- 使用临时 `company-ir` 高可信测试记录验证邮件预览：主题和正文可以生成中文超级利好提醒。
+- 当前 `.env` 未配置 `SMTP_RECIPIENTS`，已验证发送会在本地配置校验阶段失败并写入 `email_deliveries`，不会连接 SMTP。
+- 已验证邮件重试：失败记录重试后 `retry_count` 从 1 增加到 2，未重新评分、未重新决策。
+- Phase 8 测试数据已清理，复查 email deliveries、push decisions、ai assessments、candidates、normalized events、raw items、symbols 均为空。
