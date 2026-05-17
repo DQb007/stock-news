@@ -1,0 +1,286 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from stock_news.models import AIAssessment, CandidateEvent, RawItem
+
+PROMPT_VERSION = "heuristic-cn-v1"
+MODEL_VERSION = "heuristic-local-v1"
+
+EVENT_TYPE_CN = {
+    "FDA_APPROVAL_OR_BREAKTHROUGH": "FDA/临床/监管重大成功",
+    "EARNINGS_BEAT_AND_RAISE": "财报超预期并上调指引",
+    "MAJOR_CONTRACT_OR_CUSTOMER": "重大合同或关键客户",
+    "ACQUISITION_OR_BUYOUT_PREMIUM": "并购或高溢价收购",
+    "LARGE_BUYBACK_OR_DIVIDEND": "大额回购或特别股息",
+    "STRATEGIC_PARTNERSHIP": "战略合作",
+    "LEGAL_OR_REGULATORY_WIN": "法律或监管胜利",
+}
+
+
+@dataclass(frozen=True)
+class AssessmentOutput:
+    bullish_score: int
+    confidence_score: int
+    event_type: str
+    impact_horizon: str
+    risk_flags: list[str]
+    cn_title: str
+    cn_summary: str
+    cn_bullish_reason: str
+    cn_risk_note: str
+    evidence_summary: str
+    model_version: str = MODEL_VERSION
+    prompt_version: str = PROMPT_VERSION
+
+
+@dataclass(frozen=True)
+class AssessmentResult:
+    candidate_event_id: int
+    ai_assessment_id: int | None
+    status: str
+    reason: str
+
+
+class AssessmentProvider(Protocol):
+    def assess(self, candidate: CandidateEvent) -> AssessmentOutput:
+        """Return structured assessment output for one candidate event."""
+
+
+class HeuristicAssessmentProvider:
+    def assess(self, candidate: CandidateEvent) -> AssessmentOutput:
+        return build_heuristic_assessment(candidate)
+
+
+def validate_assessment_output(output: AssessmentOutput) -> None:
+    if not 0 <= output.bullish_score <= 100:
+        raise ValueError("bullish_score must be between 0 and 100")
+    if not 0 <= output.confidence_score <= 100:
+        raise ValueError("confidence_score must be between 0 and 100")
+
+    required_text_fields = {
+        "event_type": output.event_type,
+        "impact_horizon": output.impact_horizon,
+        "cn_title": output.cn_title,
+        "cn_summary": output.cn_summary,
+        "cn_bullish_reason": output.cn_bullish_reason,
+        "cn_risk_note": output.cn_risk_note,
+        "evidence_summary": output.evidence_summary,
+        "model_version": output.model_version,
+        "prompt_version": output.prompt_version,
+    }
+    for field_name, value in required_text_fields.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{field_name} must be a non-empty string")
+
+    if not isinstance(output.risk_flags, list) or not all(
+        isinstance(flag, str) and flag.strip() for flag in output.risk_flags
+    ):
+        raise ValueError("risk_flags must be a list of non-empty strings")
+
+
+def get_assessment_provider(provider_name: str | None = None) -> AssessmentProvider:
+    normalized = (provider_name or "heuristic").strip().lower()
+    if normalized.startswith(("http://", "https://")):
+        return HeuristicAssessmentProvider()
+    if normalized in {"", "heuristic", "local", "heuristic-local"}:
+        return HeuristicAssessmentProvider()
+    raise ValueError(f"unsupported AI provider: {provider_name}")
+
+
+def assessment_result_to_dict(result: AssessmentResult) -> dict[str, object]:
+    return {
+        "candidate_event_id": result.candidate_event_id,
+        "ai_assessment_id": result.ai_assessment_id,
+        "status": result.status,
+        "reason": result.reason,
+    }
+
+
+def ai_assessment_to_dict(assessment: AIAssessment) -> dict[str, object]:
+    return {
+        "id": assessment.id,
+        "candidate_event_id": assessment.candidate_event_id,
+        "bullish_score": assessment.bullish_score,
+        "confidence_score": assessment.confidence_score,
+        "event_type": assessment.event_type,
+        "impact_horizon": assessment.impact_horizon,
+        "risk_flags_json": assessment.risk_flags_json,
+        "cn_title": assessment.cn_title,
+        "cn_summary": assessment.cn_summary,
+        "cn_bullish_reason": assessment.cn_bullish_reason,
+        "cn_risk_note": assessment.cn_risk_note,
+        "evidence_summary": assessment.evidence_summary,
+        "model_version": assessment.model_version,
+        "prompt_version": assessment.prompt_version,
+        "created_at": assessment.created_at.isoformat() if assessment.created_at else None,
+    }
+
+
+def _raw_item(candidate: CandidateEvent) -> RawItem:
+    return candidate.normalized_event.raw_item
+
+
+def _source_trust(candidate: CandidateEvent) -> int:
+    return _raw_item(candidate).source.trust_level
+
+
+def _confidence_score(candidate: CandidateEvent) -> int:
+    raw_item = _raw_item(candidate)
+    score = min(100, max(0, _source_trust(candidate)))
+    if raw_item.content_quality_score:
+        score = int((score * 0.7) + (raw_item.content_quality_score * 0.3))
+    if raw_item.canonical_url:
+        score += 3
+    if candidate.evidence_json and candidate.evidence_json.get("matches"):
+        score += min(5, len(candidate.evidence_json["matches"]))
+    return min(100, score)
+
+
+def _bullish_score(candidate: CandidateEvent) -> int:
+    score = candidate.rule_score
+    evidence_count = len((candidate.evidence_json or {}).get("matches", []))
+    score += min(5, evidence_count)
+    if _source_trust(candidate) >= 90:
+        score += 5
+    return min(100, score)
+
+
+def _risk_flags(candidate: CandidateEvent) -> list[str]:
+    flags: list[str] = []
+    raw_item = _raw_item(candidate)
+    if _source_trust(candidate) < 70:
+        flags.append("source_trust_medium_or_low")
+    if (raw_item.content_quality_score or 0) < 70:
+        flags.append("content_quality_moderate")
+    return flags
+
+
+def _cn_summary(candidate: CandidateEvent) -> str:
+    event = candidate.normalized_event
+    event_type = EVENT_TYPE_CN.get(candidate.event_type, candidate.event_type)
+    return (
+        f"{event.ticker}（{event.company_name}）出现{event_type}候选事件："
+        f"{event.normalized_title}。"
+    )
+
+
+def _cn_bullish_reason(candidate: CandidateEvent) -> str:
+    event_type = EVENT_TYPE_CN.get(candidate.event_type, candidate.event_type)
+    matches = (candidate.evidence_json or {}).get("matches", [])
+    evidence = "、".join(matches[:5]) if matches else "规则命中证据"
+    return (
+        f"该消息命中“{event_type}”规则，规则分为 {candidate.rule_score}/100。"
+        f"关键证据包括：{evidence}。"
+    )
+
+
+def _cn_risk_note(candidate: CandidateEvent, risk_flags: list[str]) -> str:
+    if not risk_flags:
+        return "当前候选事件未发现明显传闻、付费推广或非约束性协议等阻断信号。"
+    flag_text = "、".join(risk_flags)
+    return f"仍需注意以下风险标记：{flag_text}。后续决策阶段会继续用高阈值过滤。"
+
+
+def _evidence_summary(candidate: CandidateEvent) -> str:
+    raw_item = _raw_item(candidate)
+    source = raw_item.source
+    matches = (candidate.evidence_json or {}).get("matches", [])
+    evidence = "；".join(matches[:5]) if matches else "无规则证据片段"
+    return (
+        f"来源：{source.name}，可信等级 {source.trust_level}/100；"
+        f"正文质量 {raw_item.content_quality_score or 0}/100；"
+        f"规则证据：{evidence}。"
+    )
+
+
+def build_heuristic_assessment(candidate: CandidateEvent) -> AssessmentOutput:
+    risk_flags = _risk_flags(candidate)
+    event = candidate.normalized_event
+    cn_event_type = EVENT_TYPE_CN.get(candidate.event_type, candidate.event_type)
+    return AssessmentOutput(
+        bullish_score=_bullish_score(candidate),
+        confidence_score=_confidence_score(candidate),
+        event_type=candidate.event_type,
+        impact_horizon="short_term",
+        risk_flags=risk_flags,
+        cn_title=f"{event.ticker} {cn_event_type}",
+        cn_summary=_cn_summary(candidate),
+        cn_bullish_reason=_cn_bullish_reason(candidate),
+        cn_risk_note=_cn_risk_note(candidate, risk_flags),
+        evidence_summary=_evidence_summary(candidate),
+    )
+
+
+def assess_candidate_event(
+    session: Session, *, candidate_event_id: int, provider_name: str | None = None
+) -> AssessmentResult:
+    candidate = session.get(CandidateEvent, candidate_event_id)
+    if candidate is None:
+        raise ValueError(f"candidate event not found: {candidate_event_id}")
+
+    provider = get_assessment_provider(provider_name)
+    output = provider.assess(candidate)
+    validate_assessment_output(output)
+    existing = session.scalar(
+        select(AIAssessment).where(
+            AIAssessment.candidate_event_id == candidate.id,
+            AIAssessment.model_version == output.model_version,
+            AIAssessment.prompt_version == output.prompt_version,
+        )
+    )
+    if existing is not None:
+        return AssessmentResult(candidate.id, existing.id, "skipped", "assessment already exists")
+
+    assessment = AIAssessment(
+        candidate_event_id=candidate.id,
+        bullish_score=output.bullish_score,
+        confidence_score=output.confidence_score,
+        event_type=output.event_type,
+        impact_horizon=output.impact_horizon,
+        risk_flags_json=output.risk_flags,
+        cn_title=output.cn_title,
+        cn_summary=output.cn_summary,
+        cn_bullish_reason=output.cn_bullish_reason,
+        cn_risk_note=output.cn_risk_note,
+        evidence_summary=output.evidence_summary,
+        model_version=output.model_version,
+        prompt_version=output.prompt_version,
+    )
+    session.add(assessment)
+    session.commit()
+    session.refresh(assessment)
+    return AssessmentResult(candidate.id, assessment.id, "created", "assessment created")
+
+
+def assess_pending_candidate_events(
+    session: Session, *, limit: int = 20, provider_name: str | None = None
+) -> list[AssessmentResult]:
+    assessed_subquery = select(AIAssessment.candidate_event_id)
+    candidates = list(
+        session.scalars(
+            select(CandidateEvent)
+            .where(CandidateEvent.id.not_in(assessed_subquery))
+            .order_by(CandidateEvent.created_at)
+            .limit(limit)
+        )
+    )
+    return [
+        assess_candidate_event(
+            session, candidate_event_id=candidate.id, provider_name=provider_name
+        )
+        for candidate in candidates
+    ]
+
+
+def list_ai_assessments(
+    session: Session, *, event_type: str | None = None, limit: int = 20
+) -> list[AIAssessment]:
+    stmt = select(AIAssessment).order_by(AIAssessment.created_at.desc()).limit(limit)
+    if event_type:
+        stmt = stmt.where(AIAssessment.event_type == event_type)
+    return list(session.scalars(stmt))

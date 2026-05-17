@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 项目骨架，正在推进 Phase 2 数据库 schema：
+已完成 Phase 1 到 Phase 6，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选到 AI 评分与中文摘要生成的 MVP 链路：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -13,6 +13,10 @@
 - FastAPI 健康检查入口。
 - RQ worker 启动入口。
 - Alembic 数据库迁移入口。
+- Watchlist 和数据源管理。
+- RSS 发现与正文补全。
+- 标准化事件和超级利好候选规则。
+- AI/provider 抽象、本地启发式评分、中文邮件素材字段。
 
 ## 环境配置
 
@@ -35,7 +39,13 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_DB=0
 REDIS_PASSWORD=
+
+AI_PROVIDER=heuristic
+AI_MODEL=
+AI_API_KEY=
 ```
+
+当前阶段默认使用本地 `heuristic` provider，不依赖外部 AI API key。`AI_PROVIDER` 表示 provider 名称，例如 `heuristic`；外部模型网关 URL 不建议写在这个字段里，后续接真实模型时会单独增加 base URL 配置。
 
 ## 安装依赖
 
@@ -181,6 +191,28 @@ python -m stock_news.cli candidates filter --normalized-event-id 1
 
 ```powershell
 python -m stock_news.cli candidates list
+```
+
+## AI 评分与中文摘要
+
+当前默认 provider 会输出结构化评分结果，包括 `bullish_score`、`confidence_score`、风险标记、中文标题、中文摘要、中文利好理由、中文风险提示、证据摘要、模型版本和提示词版本。保存前会校验字段完整性和分数范围；评分失败不会进入后续推送阶段。
+
+对单条候选事件执行结构化评分：
+
+```powershell
+python -m stock_news.cli ai assess --candidate-event-id 1
+```
+
+批量评分待处理候选事件：
+
+```powershell
+python -m stock_news.cli ai assess-pending --limit 20
+```
+
+查看评分结果：
+
+```powershell
+python -m stock_news.cli ai list
 ```
 
 ## 启动 API

@@ -42,3 +42,12 @@
 - 使用 fixture 验证：raw item -> normalized event -> candidate event 流程通过，重大合同样本命中 `MAJOR_CONTRACT_OR_CUSTOMER`。
 - 测试数据已清理，复查 candidates、normalized events、raw items、symbols 均为空。
 - Phase 5 验证通过：`ruff check .`、`python -m compileall src migrations`、真实 MySQL 标准化与候选规则 CLI 操作。
+- Phase 6 已实现 AI/provider 抽象和本地 `heuristic` 评分 provider。
+- 新增 CLI：`ai assess`、`ai assess-pending`、`ai list`。
+- AI 结构化输出会保存 `bullish_score`、`confidence_score`、`event_type`、`impact_horizon`、`risk_flags_json`、中文标题、中文摘要、中文利好理由、中文风险提示、证据摘要、模型版本和提示词版本。
+- 已增加 AI 输出保存前校验：分数必须在 0 到 100，中文解释字段、版本字段必须非空，风险标记必须是字符串列表；校验失败不会写入评分记录。
+- 使用 fixture 验证 Phase 6：英文重大合同新闻可以生成中文评分素材，结果为 `bullish_score: 89`、`confidence_score: 71`、事件类型 `MAJOR_CONTRACT_OR_CUSTOMER`，并带有 `source_trust_medium_or_low` 风险标记。
+- 已验证评分幂等：同一候选事件、同一模型版本和提示词版本重复执行 `ai assess` 返回 `skipped`，不会重复写入评分。
+- 发现 `.env` 中 `AI_PROVIDER` 被配置为网关 URL 时会导致 provider 解析失败；已兼容 URL 形式回落到本地 `heuristic` provider，并在 README 与 `.env.example` 中明确 `AI_PROVIDER` 应填写 provider 名称。
+- Phase 6 测试数据已清理，复查 ai assessments、candidates、normalized events、raw items、symbols 均为空。
+- Phase 6 验证通过：`ruff check .`、`python -m compileall src migrations`、MySQL/Redis 连通性检查、真实 MySQL AI 评分 CLI 操作。

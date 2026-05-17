@@ -100,6 +100,16 @@ def build_parser() -> argparse.ArgumentParser:
     candidates_list = candidates_subparsers.add_parser("list", help="List candidate events.")
     candidates_list.add_argument("--event-type", default="")
     candidates_list.add_argument("--limit", type=int, default=20)
+
+    ai_parser = subparsers.add_parser("ai", help="Assess candidate events.")
+    ai_subparsers = ai_parser.add_subparsers(dest="ai_command", required=True)
+    ai_assess = ai_subparsers.add_parser("assess", help="Assess one candidate event.")
+    ai_assess.add_argument("--candidate-event-id", type=int, required=True)
+    ai_pending = ai_subparsers.add_parser("assess-pending", help="Assess pending candidates.")
+    ai_pending.add_argument("--limit", type=int, default=20)
+    ai_list = ai_subparsers.add_parser("list", help="List AI assessments.")
+    ai_list.add_argument("--event-type", default="")
+    ai_list.add_argument("--limit", type=int, default=20)
     return parser
 
 
@@ -297,6 +307,39 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return _print_json(
                     [candidate_event_to_dict(candidate) for candidate in candidates]
+                )
+
+    if args.command == "ai":
+        from stock_news.ai import (
+            ai_assessment_to_dict,
+            assess_candidate_event,
+            assess_pending_candidate_events,
+            assessment_result_to_dict,
+            list_ai_assessments,
+        )
+        from stock_news.db import SessionLocal
+
+        with SessionLocal() as session:
+            if args.ai_command == "assess":
+                result = assess_candidate_event(
+                    session,
+                    candidate_event_id=args.candidate_event_id,
+                    provider_name=settings.ai_provider,
+                )
+                return _print_json(assessment_result_to_dict(result))
+            if args.ai_command == "assess-pending":
+                results = assess_pending_candidate_events(
+                    session, limit=args.limit, provider_name=settings.ai_provider
+                )
+                return _print_json([assessment_result_to_dict(result) for result in results])
+            if args.ai_command == "list":
+                assessments = list_ai_assessments(
+                    session,
+                    event_type=args.event_type or None,
+                    limit=args.limit,
+                )
+                return _print_json(
+                    [ai_assessment_to_dict(assessment) for assessment in assessments]
                 )
 
     if args.command == "check":
