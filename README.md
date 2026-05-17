@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已完成 Phase 1 到 Phase 8，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分、推送决策到中文邮件发送的 MVP 链路：
+已完成 Phase 1 到 Phase 9，当前系统已经具备从新闻发现、正文补全、事件标准化、超级利好候选筛选、AI 评分、推送决策、中文邮件发送到 RQ worker 队列编排的 MVP 链路：
 
 - Python 项目结构。
 - `.env` 配置读取。
@@ -19,6 +19,7 @@
 - AI/provider 抽象、本地启发式评分、中文邮件素材字段。
 - 推送决策引擎、高阈值过滤、风险阻断和同事件去重。
 - 中文邮件模板、SMTP 发送、失败留痕和邮件重试。
+- RQ 队列 job 编排、稳定幂等 job id、worker `--burst` 验证和死信回调。
 
 ## 环境配置
 
@@ -288,6 +289,45 @@ python -m stock_news.cli email retry --email-delivery-id 1
 python -m stock_news.cli email list
 ```
 
+## 队列编排与 Worker
+
+RSS 入队会进入 `ingest.fetch` 队列，worker 成功执行后会按链路继续入队：正文补全、标准化、候选规则、AI 评分、推送决策、邮件发送。每个任务使用稳定 job id，重复入队同一任务会返回 `exists`，不会重复创建队列任务。
+
+查看队列状态：
+
+```powershell
+python -m stock_news.cli queue status
+```
+
+入队 RSS 抓取任务：
+
+```powershell
+python -m stock_news.cli queue enqueue-rss --source-name finance-rss --feed-url "https://example.com/feed.xml" --limit 10
+```
+
+入队单个阶段任务：
+
+```powershell
+python -m stock_news.cli queue enqueue-enrich --raw-item-id 1
+python -m stock_news.cli queue enqueue-normalize --raw-item-id 1
+python -m stock_news.cli queue enqueue-candidates --normalized-event-id 1
+python -m stock_news.cli queue enqueue-ai --candidate-event-id 1
+python -m stock_news.cli queue enqueue-decision --ai-assessment-id 1
+python -m stock_news.cli queue enqueue-email --push-decision-id 1
+```
+
+启动 worker 并持续监听：
+
+```powershell
+python -m stock_news.worker
+```
+
+只处理当前队列后退出：
+
+```powershell
+python -m stock_news.worker --burst
+```
+
 ## 启动 API
 
 ```powershell
@@ -305,7 +345,7 @@ python -m uvicorn stock_news.main:app --reload
 python -m stock_news.worker
 ```
 
-默认监听 MVP 队列：
+默认监听 MVP 队列；Windows 本地验证会自动使用 RQ `SimpleWorker`：
 
 - `ingest.fetch`
 - `news.enrich_content`

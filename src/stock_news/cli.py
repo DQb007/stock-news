@@ -140,6 +140,29 @@ def build_parser() -> argparse.ArgumentParser:
     email_list = email_subparsers.add_parser("list", help="List email deliveries.")
     email_list.add_argument("--status", default="")
     email_list.add_argument("--limit", type=int, default=20)
+
+    queue_parser = subparsers.add_parser("queue", help="Manage RQ jobs.")
+    queue_subparsers = queue_parser.add_subparsers(dest="queue_command", required=True)
+    queue_status = queue_subparsers.add_parser("status", help="Show queue counts.")
+    queue_status.add_argument("--queues", nargs="*", default=[])
+    queue_rss = queue_subparsers.add_parser("enqueue-rss", help="Enqueue an RSS ingestion job.")
+    queue_rss.add_argument("--source-name", default="finance-rss")
+    queue_rss.add_argument("--feed-url", required=True)
+    queue_rss.add_argument("--limit", type=int, default=None)
+    queue_enrich = queue_subparsers.add_parser("enqueue-enrich", help="Enqueue enrichment.")
+    queue_enrich.add_argument("--raw-item-id", type=int, required=True)
+    queue_normalize = queue_subparsers.add_parser("enqueue-normalize", help="Enqueue normalize.")
+    queue_normalize.add_argument("--raw-item-id", type=int, required=True)
+    queue_candidates = queue_subparsers.add_parser(
+        "enqueue-candidates", help="Enqueue candidate rules."
+    )
+    queue_candidates.add_argument("--normalized-event-id", type=int, required=True)
+    queue_ai = queue_subparsers.add_parser("enqueue-ai", help="Enqueue AI assessment.")
+    queue_ai.add_argument("--candidate-event-id", type=int, required=True)
+    queue_decision = queue_subparsers.add_parser("enqueue-decision", help="Enqueue decision.")
+    queue_decision.add_argument("--ai-assessment-id", type=int, required=True)
+    queue_email = queue_subparsers.add_parser("enqueue-email", help="Enqueue email send.")
+    queue_email.add_argument("--push-decision-id", type=int, required=True)
     return parser
 
 
@@ -451,6 +474,62 @@ def main(argv: list[str] | None = None) -> int:
                 return _print_json(
                     [email_delivery_to_dict(delivery) for delivery in deliveries]
                 )
+
+    if args.command == "queue":
+        from rq import Queue
+
+        from stock_news.jobs import (
+            enqueue_assess_candidate_event_job,
+            enqueue_decide_ai_assessment_job,
+            enqueue_enrich_raw_item_job,
+            enqueue_filter_candidate_event_job,
+            enqueue_ingest_rss_job,
+            enqueue_normalize_raw_item_job,
+            enqueue_send_push_email_job,
+        )
+        from stock_news.queues import (
+            DEFAULT_QUEUES,
+            enqueue_result_to_dict,
+            redis_connection,
+        )
+
+        if args.queue_command == "status":
+            connection = redis_connection(settings)
+            queue_names = args.queues or DEFAULT_QUEUES
+            payload = []
+            for queue_name in queue_names:
+                queue = Queue(queue_name, connection=connection)
+                payload.append({"queue": queue_name, "count": len(queue)})
+            return _print_json(payload)
+        if args.queue_command == "enqueue-rss":
+            result = enqueue_ingest_rss_job(
+                source_name=args.source_name,
+                feed_url=args.feed_url,
+                limit=args.limit,
+            )
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-enrich":
+            result = enqueue_enrich_raw_item_job(raw_item_id=args.raw_item_id)
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-normalize":
+            result = enqueue_normalize_raw_item_job(raw_item_id=args.raw_item_id)
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-candidates":
+            result = enqueue_filter_candidate_event_job(
+                normalized_event_id=args.normalized_event_id
+            )
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-ai":
+            result = enqueue_assess_candidate_event_job(
+                candidate_event_id=args.candidate_event_id
+            )
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-decision":
+            result = enqueue_decide_ai_assessment_job(ai_assessment_id=args.ai_assessment_id)
+            return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-email":
+            result = enqueue_send_push_email_job(push_decision_id=args.push_decision_id)
+            return _print_json(enqueue_result_to_dict(result))
 
     if args.command == "check":
         if args.target == "mysql":

@@ -69,3 +69,12 @@
 - 当前 `.env` 未配置 `SMTP_RECIPIENTS`，已验证发送会在本地配置校验阶段失败并写入 `email_deliveries`，不会连接 SMTP。
 - 已验证邮件重试：失败记录重试后 `retry_count` 从 1 增加到 2，未重新评分、未重新决策。
 - Phase 8 测试数据已清理，复查 email deliveries、push decisions、ai assessments、candidates、normalized events、raw items、symbols 均为空。
+- Phase 9 已实现 RQ job 编排，覆盖 `ingest.fetch`、`news.enrich_content`、`news.normalize`、`news.filter_candidate`、`news.ai_score`、`push.decide`、`email.send` 和 `dead_letter`。
+- 新增 CLI：`queue status`、`queue enqueue-rss`、`queue enqueue-enrich`、`queue enqueue-normalize`、`queue enqueue-candidates`、`queue enqueue-ai`、`queue enqueue-decision`、`queue enqueue-email`。
+- 已实现稳定幂等 job id：同一 RSS 抓取任务第一次入队返回 `queued`，第二次入队返回 `exists`，不会重复创建队列任务。
+- 已为 worker 增加 `--burst` 模式；Windows 本地验证会自动使用 RQ `SimpleWorker`。
+- 已为任务入队配置 RQ retry：最多 3 次，间隔为 60、300、900 秒。
+- 已实现失败回调，任务最终失败会进入 `dead_letter` 队列留痕。
+- 使用 RSS fixture 验证 worker 链路：`ingest.fetch` 自动推进到正文补全、标准化、候选规则、AI 评分和推送决策；低可信 RSS 样本在决策阶段被拒绝，未进入邮件发送。
+- 使用临时 `company-ir` 高可信测试记录验证 worker 链路：从 `news.normalize` 自动推进到 `email.send`，并因缺少 `SMTP_RECIPIENTS` 写入邮件失败记录。
+- Phase 9 测试数据已清理，复查 email deliveries、push decisions、ai assessments、candidates、normalized events、raw items、symbols 以及全部 RQ 队列均为空。
