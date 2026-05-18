@@ -25,7 +25,18 @@ DEFAULT_NEWS_SOURCES = [
         trust_level=100,
         fetch_interval_seconds=300,
         enabled=True,
-        config_json={"description": "SEC EDGAR filings. Highest trust official source."},
+        config_json={
+            "description": "SEC EDGAR filings. Highest trust official source.",
+            "company_ciks": [
+                {"ticker": "AAPL", "cik": "0000320193"},
+                {"ticker": "MSFT", "cik": "0000789019"},
+                {"ticker": "GOOGL", "cik": "0001652044"},
+                {"ticker": "AMZN", "cik": "0001018724"},
+                {"ticker": "NVDA", "cik": "0001045810"},
+                {"ticker": "META", "cik": "0001326801"},
+                {"ticker": "TSLA", "cik": "0001318605"},
+            ],
+        },
     ),
     DefaultNewsSource(
         name="company-ir",

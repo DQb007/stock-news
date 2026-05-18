@@ -23,6 +23,7 @@ from stock_news.ingestion import (
 from stock_news.normalization import normalize_raw_item, normalize_result_to_dict
 from stock_news.queues import EnqueueResult, enqueue_result_to_dict, enqueue_task, job_id_for
 from stock_news.rules import candidate_filter_result_to_dict, filter_candidate_event
+from stock_news.sec_edgar import ingest_sec_edgar_8k, sec_edgar_result_to_dict
 
 
 def _enqueue_many(results: list[EnqueueResult]) -> list[dict[str, object]]:
@@ -95,6 +96,17 @@ def enqueue_ingest_company_ir_job(*, limit: int = 20) -> EnqueueResult:
         settings,
         task_name="ingest_company_ir",
         func=ingest_company_ir_job,
+        kwargs={"limit": limit},
+        on_failure=dead_letter_callback,
+    )
+
+
+def enqueue_ingest_sec_edgar_job(*, limit: int = 5) -> EnqueueResult:
+    settings = get_settings()
+    return enqueue_task(
+        settings,
+        task_name="ingest_sec_edgar",
+        func=ingest_sec_edgar_job,
         kwargs={"limit": limit},
         on_failure=dead_letter_callback,
     )
@@ -199,6 +211,20 @@ def ingest_company_ir_job(*, limit: int = 20, chain: bool = True) -> dict[str, A
         else []
     )
     return {"result": company_ir_result_to_dict(result), "enqueued": _enqueue_many(enqueued)}
+
+
+def ingest_sec_edgar_job(*, limit: int = 5, chain: bool = True) -> dict[str, Any]:
+    with SessionLocal() as session:
+        result = ingest_sec_edgar_8k(session, limit=limit)
+    enqueued = (
+        [
+            enqueue_enrich_raw_item_job(raw_item_id=raw_item_id)
+            for raw_item_id in result.raw_item_ids
+        ]
+        if chain
+        else []
+    )
+    return {"result": sec_edgar_result_to_dict(result), "enqueued": _enqueue_many(enqueued)}
 
 
 def enrich_raw_item_job(*, raw_item_id: int, chain: bool = True) -> dict[str, Any]:

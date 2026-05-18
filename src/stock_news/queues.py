@@ -25,6 +25,7 @@ DEFAULT_QUEUES = [
 QUEUE_BY_TASK = {
     "ingest_rss": "ingest.fetch",
     "ingest_company_ir": "ingest.fetch",
+    "ingest_sec_edgar": "ingest.fetch",
     "enrich_raw_item": "news.enrich_content",
     "normalize_raw_item": "news.normalize",
     "filter_candidate_event": "news.filter_candidate",

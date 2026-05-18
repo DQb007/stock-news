@@ -95,6 +95,10 @@ def build_parser() -> argparse.ArgumentParser:
         "company-ir", help="Discover raw items from configured company IR sources."
     )
     ingest_company_ir.add_argument("--limit", type=int, default=20)
+    ingest_sec_edgar = ingest_subparsers.add_parser(
+        "sec-edgar", help="Discover recent SEC EDGAR 8-K filings."
+    )
+    ingest_sec_edgar.add_argument("--limit", type=int, default=5)
 
     normalize_parser = subparsers.add_parser("normalize", help="Normalize enriched raw items.")
     normalize_subparsers = normalize_parser.add_subparsers(
@@ -182,6 +186,10 @@ def build_parser() -> argparse.ArgumentParser:
         "enqueue-company-ir", help="Enqueue configured company IR ingestion."
     )
     queue_company_ir.add_argument("--limit", type=int, default=20)
+    queue_sec_edgar = queue_subparsers.add_parser(
+        "enqueue-sec-edgar", help="Enqueue SEC EDGAR 8-K ingestion."
+    )
+    queue_sec_edgar.add_argument("--limit", type=int, default=5)
     queue_enrich = queue_subparsers.add_parser("enqueue-enrich", help="Enqueue enrichment.")
     queue_enrich.add_argument("--raw-item-id", type=int, required=True)
     queue_normalize = queue_subparsers.add_parser("enqueue-normalize", help="Enqueue normalize.")
@@ -196,6 +204,22 @@ def build_parser() -> argparse.ArgumentParser:
     queue_decision.add_argument("--ai-assessment-id", type=int, required=True)
     queue_email = queue_subparsers.add_parser("enqueue-email", help="Enqueue email send.")
     queue_email.add_argument("--push-decision-id", type=int, required=True)
+
+    scheduler_parser = subparsers.add_parser("scheduler", help="Schedule recurring ingestion.")
+    scheduler_subparsers = scheduler_parser.add_subparsers(
+        dest="scheduler_command", required=True
+    )
+    scheduler_once = scheduler_subparsers.add_parser("run-once", help="Enqueue one ingestion pass.")
+    scheduler_once.add_argument("--company-ir-limit", type=int, default=20)
+    scheduler_once.add_argument("--sec-limit", type=int, default=5)
+    scheduler_loop = scheduler_subparsers.add_parser("loop", help="Run scheduler loop.")
+    scheduler_loop.add_argument("--interval-seconds", type=int, default=600)
+    scheduler_loop.add_argument("--company-ir-limit", type=int, default=20)
+    scheduler_loop.add_argument("--sec-limit", type=int, default=5)
+
+    monitor_parser = subparsers.add_parser("monitor", help="Show monitoring summaries.")
+    monitor_subparsers = monitor_parser.add_subparsers(dest="monitor_command", required=True)
+    monitor_subparsers.add_parser("summary", help="Show system summary.")
     return parser
 
 
@@ -346,6 +370,7 @@ def main(argv: list[str] | None = None) -> int:
             list_raw_items,
             raw_item_to_dict,
         )
+        from stock_news.sec_edgar import ingest_sec_edgar_8k, sec_edgar_result_to_dict
 
         with SessionLocal() as session:
             if args.ingest_command == "rss":
@@ -375,6 +400,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.ingest_command == "company-ir":
                 result = ingest_company_ir_sources(session, limit=args.limit)
                 return _print_json(company_ir_result_to_dict(result))
+            if args.ingest_command == "sec-edgar":
+                result = ingest_sec_edgar_8k(session, limit=args.limit)
+                return _print_json(sec_edgar_result_to_dict(result))
 
     if args.command == "normalize":
         from stock_news.db import SessionLocal
@@ -564,6 +592,7 @@ def main(argv: list[str] | None = None) -> int:
             enqueue_filter_candidate_event_job,
             enqueue_ingest_company_ir_job,
             enqueue_ingest_rss_job,
+            enqueue_ingest_sec_edgar_job,
             enqueue_normalize_raw_item_job,
             enqueue_send_push_email_job,
         )
@@ -591,6 +620,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.queue_command == "enqueue-company-ir":
             result = enqueue_ingest_company_ir_job(limit=args.limit)
             return _print_json(enqueue_result_to_dict(result))
+        if args.queue_command == "enqueue-sec-edgar":
+            result = enqueue_ingest_sec_edgar_job(limit=args.limit)
+            return _print_json(enqueue_result_to_dict(result))
         if args.queue_command == "enqueue-enrich":
             result = enqueue_enrich_raw_item_job(raw_item_id=args.raw_item_id)
             return _print_json(enqueue_result_to_dict(result))
@@ -613,6 +645,31 @@ def main(argv: list[str] | None = None) -> int:
         if args.queue_command == "enqueue-email":
             result = enqueue_send_push_email_job(push_decision_id=args.push_decision_id)
             return _print_json(enqueue_result_to_dict(result))
+
+    if args.command == "scheduler":
+        from stock_news.scheduler import run_loop, run_once, scheduler_result_to_dict
+
+        if args.scheduler_command == "run-once":
+            result = run_once(
+                company_ir_limit=args.company_ir_limit,
+                sec_limit=args.sec_limit,
+            )
+            return _print_json(scheduler_result_to_dict(result))
+        if args.scheduler_command == "loop":
+            run_loop(
+                interval_seconds=args.interval_seconds,
+                company_ir_limit=args.company_ir_limit,
+                sec_limit=args.sec_limit,
+            )
+            return 0
+
+    if args.command == "monitor":
+        from stock_news.db import SessionLocal
+        from stock_news.monitoring import monitoring_summary
+
+        with SessionLocal() as session:
+            if args.monitor_command == "summary":
+                return _print_json(monitoring_summary(session, settings))
 
     if args.command == "check":
         if args.target == "mysql":

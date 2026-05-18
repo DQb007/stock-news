@@ -23,3 +23,10 @@ def test_company_ir_job_id_is_stable() -> None:
 
     assert job_id == job_id_for("ingest_company_ir", limit=20)
     assert ":" not in job_id
+
+
+def test_sec_edgar_job_id_is_stable() -> None:
+    job_id = job_id_for("ingest_sec_edgar", limit=5)
+
+    assert job_id == job_id_for("ingest_sec_edgar", limit=5)
+    assert ":" not in job_id

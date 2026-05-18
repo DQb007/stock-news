@@ -58,7 +58,7 @@ AI_MODEL=
 AI_API_KEY=
 ```
 
-当前阶段默认使用本地 `heuristic` provider，不依赖外部 AI API key。`AI_PROVIDER` 表示 provider 名称，例如 `heuristic`；外部模型网关 URL 不建议写在这个字段里，后续接真实模型时会单独增加 base URL 配置。
+默认使用本地 `heuristic` provider，不依赖外部 AI API key。若 `AI_PROVIDER` 配置为 `http://` 或 `https://` URL，系统会按 OpenAI-compatible `/v1/chat/completions` 调用外部模型；调用失败或返回结构不合法时，会回退到本地 `heuristic` provider，避免中断队列链路。
 
 ## 安装依赖
 
@@ -176,6 +176,12 @@ python -m stock_news.cli ingest rss --source-name finance-rss --feed-url "https:
 
 ```powershell
 python -m stock_news.cli ingest company-ir --limit 20
+```
+
+抓取 SEC EDGAR 最新 8-K：
+
+```powershell
+python -m stock_news.cli ingest sec-edgar --limit 5
 ```
 
 查看原始新闻：
@@ -364,6 +370,30 @@ python -m stock_news.cli queue enqueue-rss --source-name finance-rss --feed-url 
 
 ```powershell
 python -m stock_news.cli queue enqueue-company-ir --limit 20
+```
+
+入队 SEC EDGAR 8-K 抓取任务：
+
+```powershell
+python -m stock_news.cli queue enqueue-sec-edgar --limit 5
+```
+
+入队一轮官方源抓取：
+
+```powershell
+python -m stock_news.cli scheduler run-once
+```
+
+按固定间隔持续入队：
+
+```powershell
+python -m stock_news.cli scheduler loop --interval-seconds 600
+```
+
+查看运行摘要：
+
+```powershell
+python -m stock_news.cli monitor summary
 ```
 
 入队单个阶段任务：

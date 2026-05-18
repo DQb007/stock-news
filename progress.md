@@ -85,3 +85,5 @@
 - 开始实现收件人数据库管理：新增 `email_recipients` 表迁移、`email_deliveries.recipient_snapshot_json` 快照字段、收件人 CRUD 服务、CLI 和邮件发送数据库优先读取逻辑。
 - 已新增公司官方新闻源 connector 设计文档：`docs/superpowers/specs/2026-05-18-company-ir-connector-design.md`。
 - 开始实现 `company-ir` 官方源抓取：七姐妹官方 feed/page 配置、`ingest company-ir`、`queue enqueue-company-ir` 和 RQ 链路接入。
+- 已新增中高优先级完善批次 A 设计文档：`docs/superpowers/specs/2026-05-18-production-readiness-batch-a-design.md`。
+- 开始实现批次 A：HTTP AI provider、SEC EDGAR 8-K connector、scheduler 和 monitoring。

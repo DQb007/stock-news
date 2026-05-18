@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import urljoin
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from stock_news.config import get_settings
 from stock_news.models import AIAssessment, CandidateEvent, RawItem
 
 PROMPT_VERSION = "heuristic-cn-v1"
 MODEL_VERSION = "heuristic-local-v1"
+HTTP_PROMPT_VERSION = "http-structured-cn-v1"
 
 EVENT_TYPE_CN = {
     "FDA_APPROVAL_OR_BREAKTHROUGH": "FDA/临床/监管重大成功",
@@ -56,6 +61,76 @@ class HeuristicAssessmentProvider:
         return build_heuristic_assessment(candidate)
 
 
+class HttpAssessmentProvider:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        api_key: str,
+        fallback: AssessmentProvider | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/") + "/"
+        self.model = model or "gpt-5.4"
+        self.api_key = api_key
+        self.fallback = fallback or HeuristicAssessmentProvider()
+
+    def assess(self, candidate: CandidateEvent) -> AssessmentOutput:
+        try:
+            output = self._assess_http(candidate)
+            validate_assessment_output(output)
+            return output
+        except Exception:  # noqa: BLE001 - AI failures must not break the pipeline.
+            return self.fallback.assess(candidate)
+
+    def _assess_http(self, candidate: CandidateEvent) -> AssessmentOutput:
+        payload = _candidate_payload(candidate)
+        response = httpx.post(
+            urljoin(self.base_url, "v1/chat/completions"),
+            headers=self._headers(),
+            json={
+                "model": self.model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": _system_prompt(),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
+                ],
+                "temperature": 0,
+                "response_format": {"type": "json_object"},
+            },
+            timeout=45,
+        )
+        response.raise_for_status()
+        data = response.json()
+        content = data["choices"][0]["message"]["content"]
+        parsed = json.loads(content)
+        return AssessmentOutput(
+            bullish_score=int(parsed["bullish_score"]),
+            confidence_score=int(parsed["confidence_score"]),
+            event_type=str(parsed["event_type"]),
+            impact_horizon=str(parsed["impact_horizon"]),
+            risk_flags=[str(flag) for flag in parsed.get("risk_flags", [])],
+            cn_title=str(parsed["cn_title"]),
+            cn_summary=str(parsed["cn_summary"]),
+            cn_bullish_reason=str(parsed["cn_bullish_reason"]),
+            cn_risk_note=str(parsed["cn_risk_note"]),
+            evidence_summary=str(parsed["evidence_summary"]),
+            model_version=f"http-{self.model}",
+            prompt_version=HTTP_PROMPT_VERSION,
+        )
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+
 def validate_assessment_output(output: AssessmentOutput) -> None:
     if not 0 <= output.bullish_score <= 100:
         raise ValueError("bullish_score must be between 0 and 100")
@@ -86,7 +161,12 @@ def validate_assessment_output(output: AssessmentOutput) -> None:
 def get_assessment_provider(provider_name: str | None = None) -> AssessmentProvider:
     normalized = (provider_name or "heuristic").strip().lower()
     if normalized.startswith(("http://", "https://")):
-        return HeuristicAssessmentProvider()
+        settings = get_settings()
+        return HttpAssessmentProvider(
+            base_url=provider_name or settings.ai_provider,
+            model=settings.ai_model,
+            api_key=settings.ai_api_key,
+        )
     if normalized in {"", "heuristic", "local", "heuristic-local"}:
         return HeuristicAssessmentProvider()
     raise ValueError(f"unsupported AI provider: {provider_name}")
@@ -123,6 +203,46 @@ def ai_assessment_to_dict(assessment: AIAssessment) -> dict[str, object]:
 
 def _raw_item(candidate: CandidateEvent) -> RawItem:
     return candidate.normalized_event.raw_item
+
+
+def _candidate_payload(candidate: CandidateEvent) -> dict[str, object]:
+    event = candidate.normalized_event
+    raw_item = event.raw_item
+    source = raw_item.source
+    return {
+        "ticker": event.ticker,
+        "company_name": event.company_name,
+        "event_type": candidate.event_type,
+        "rule_id": candidate.rule_id,
+        "rule_score": candidate.rule_score,
+        "evidence": candidate.evidence_json or {},
+        "source": {
+            "name": source.name,
+            "type": source.source_type,
+            "trust_level": source.trust_level,
+        },
+        "content": {
+            "title": raw_item.raw_title,
+            "summary": raw_item.raw_summary,
+            "body_excerpt": (raw_item.raw_body or "")[:6000],
+            "url": raw_item.canonical_url or raw_item.url,
+            "published_at": raw_item.published_at.isoformat()
+            if raw_item.published_at
+            else None,
+            "content_quality_score": raw_item.content_quality_score or 0,
+        },
+    }
+
+
+def _system_prompt() -> str:
+    return (
+        "你是美股新闻风控型评分器。只输出 JSON，不要输出 markdown。"
+        "请基于英文原文判断是否属于超级利好，邮件素材必须为中文。"
+        "普通利好、营销软文、传闻、没有财务影响的产品新闻不能给高分。"
+        "JSON 字段必须包含 bullish_score, confidence_score, event_type, "
+        "impact_horizon, risk_flags, cn_title, cn_summary, cn_bullish_reason, "
+        "cn_risk_note, evidence_summary。分数范围为 0 到 100。"
+    )
 
 
 def _source_trust(candidate: CandidateEvent) -> int:

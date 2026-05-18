@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from stock_news.ai import AssessmentOutput, build_heuristic_assessment, validate_assessment_output
+from stock_news.ai import (
+    AssessmentOutput,
+    HttpAssessmentProvider,
+    build_heuristic_assessment,
+    validate_assessment_output,
+)
 from stock_news.models import CandidateEvent, NewsSource, NormalizedEvent, RawItem
 
 
@@ -58,3 +63,55 @@ def test_validate_assessment_output_rejects_invalid_score() -> None:
 
     with pytest.raises(ValueError, match="bullish_score"):
         validate_assessment_output(output)
+
+
+def test_http_assessment_provider_parses_structured_json(monkeypatch) -> None:
+    class _Response:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": (
+                                '{"bullish_score": 96, "confidence_score": 91, '
+                                '"event_type": "MAJOR_CONTRACT_OR_CUSTOMER", '
+                                '"impact_horizon": "short_term", "risk_flags": [], '
+                                '"cn_title": "SAMP 重大合同", "cn_summary": "摘要", '
+                                '"cn_bullish_reason": "理由", "cn_risk_note": "风险", '
+                                '"evidence_summary": "证据"}'
+                            )
+                        }
+                    }
+                ]
+            }
+
+    monkeypatch.setattr("stock_news.ai.httpx.post", lambda *_args, **_kwargs: _Response())
+
+    output = HttpAssessmentProvider(
+        base_url="https://ai.example.com/",
+        model="gpt-test",
+        api_key="secret",
+    ).assess(_candidate())
+
+    assert output.bullish_score == 96
+    assert output.confidence_score == 91
+    assert output.model_version == "http-gpt-test"
+
+
+def test_http_assessment_provider_falls_back_to_heuristic(monkeypatch) -> None:
+    def _raise(**_kwargs):
+        raise RuntimeError("network failed")
+
+    monkeypatch.setattr("stock_news.ai.httpx.post", _raise)
+
+    output = HttpAssessmentProvider(
+        base_url="https://ai.example.com/",
+        model="gpt-test",
+        api_key="secret",
+    ).assess(_candidate())
+
+    assert output.model_version == "heuristic-local-v1"
+    assert output.bullish_score == 92
