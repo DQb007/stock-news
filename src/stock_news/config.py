@@ -67,6 +67,8 @@ class Settings:
     ai_model: str
     ai_api_key: str
 
+    news_max_age_hours: int
+
     @property
     def mysql_url(self) -> str:
         user = quote_plus(self.mysql_user)
@@ -110,6 +112,7 @@ class Settings:
             "ai_provider": self.ai_provider,
             "ai_model": self.ai_model,
             "ai_api_key": "***" if self.ai_api_key else "",
+            "news_max_age_hours": self.news_max_age_hours,
         }
 
 
@@ -140,4 +143,5 @@ def get_settings() -> Settings:
         ai_provider=os.getenv("AI_PROVIDER", ""),
         ai_model=os.getenv("AI_MODEL", ""),
         ai_api_key=os.getenv("AI_API_KEY", ""),
+        news_max_age_hours=_int_env("NEWS_MAX_AGE_HOURS", 24),
     )

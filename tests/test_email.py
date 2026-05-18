@@ -105,6 +105,7 @@ def _settings(*, smtp_recipients: str = "", group: str = "internal-team") -> Set
         ai_provider="heuristic",
         ai_model="",
         ai_api_key="",
+        news_max_age_hours=24,
     )
 
 

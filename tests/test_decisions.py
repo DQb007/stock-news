@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from stock_news import decisions
+from stock_news.freshness import FreshnessResult, evaluate_raw_item_freshness
 from stock_news.models import AIAssessment, CandidateEvent, NewsSource, NormalizedEvent, RawItem
 
 
@@ -11,11 +14,13 @@ def _assessment(
     source_trust: int = 95,
     content_quality: int = 85,
     risk_flags: list[str] | None = None,
+    published_at: datetime | None = None,
 ) -> AIAssessment:
     source = NewsSource(name="company-ir", source_type="company_ir", trust_level=source_trust)
     raw_item = RawItem(
         raw_title="Sample Company Wins Major Multi-Year Contract",
         content_quality_score=content_quality,
+        published_at=published_at,
         source=source,
     )
     event = NormalizedEvent(
@@ -49,6 +54,11 @@ def _assessment(
 
 def test_decision_reason_accepts_high_quality_official_event(monkeypatch) -> None:
     monkeypatch.setattr(decisions, "_has_prior_push_for_same_event", lambda *_: False)
+    monkeypatch.setattr(
+        decisions,
+        "evaluate_raw_item_freshness",
+        lambda *_args, **_kwargs: FreshnessResult(True, 1.0, 24),
+    )
 
     should_push, reason = decisions._decision_reason(object(), _assessment())
 
@@ -58,6 +68,11 @@ def test_decision_reason_accepts_high_quality_official_event(monkeypatch) -> Non
 
 def test_decision_reason_rejects_low_bullish_score(monkeypatch) -> None:
     monkeypatch.setattr(decisions, "_has_prior_push_for_same_event", lambda *_: False)
+    monkeypatch.setattr(
+        decisions,
+        "evaluate_raw_item_freshness",
+        lambda *_args, **_kwargs: FreshnessResult(True, 1.0, 24),
+    )
 
     should_push, reason = decisions._decision_reason(
         object(),
@@ -70,6 +85,11 @@ def test_decision_reason_rejects_low_bullish_score(monkeypatch) -> None:
 
 def test_decision_reason_rejects_blocking_risk_flags(monkeypatch) -> None:
     monkeypatch.setattr(decisions, "_has_prior_push_for_same_event", lambda *_: False)
+    monkeypatch.setattr(
+        decisions,
+        "evaluate_raw_item_freshness",
+        lambda *_args, **_kwargs: FreshnessResult(True, 1.0, 24),
+    )
 
     should_push, reason = decisions._decision_reason(
         object(),
@@ -78,3 +98,23 @@ def test_decision_reason_rejects_blocking_risk_flags(monkeypatch) -> None:
 
     assert should_push is False
     assert reason == "存在阻断风险标记：source_trust_medium_or_low"
+
+
+def test_decision_reason_rejects_stale_news(monkeypatch) -> None:
+    monkeypatch.setattr(decisions, "_has_prior_push_for_same_event", lambda *_: False)
+    now = datetime(2026, 5, 18, 12, 0, 0)
+    monkeypatch.setattr(
+        decisions,
+        "evaluate_raw_item_freshness",
+        lambda raw_item, *, max_age_hours: evaluate_raw_item_freshness(
+            raw_item, max_age_hours=max_age_hours, now=now
+        ),
+    )
+
+    should_push, reason = decisions._decision_reason(
+        object(),
+        _assessment(published_at=now - timedelta(hours=30)),
+    )
+
+    assert should_push is False
+    assert reason == "新闻时效性不足：30.0 小时 > 24 小时"

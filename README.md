@@ -56,9 +56,13 @@ SMTP_USE_TLS=true
 AI_PROVIDER=heuristic
 AI_MODEL=
 AI_API_KEY=
+
+NEWS_MAX_AGE_HOURS=24
 ```
 
 默认使用本地 `heuristic` provider，不依赖外部 AI API key。若 `AI_PROVIDER` 配置为 `http://` 或 `https://` URL，系统会按 OpenAI-compatible `/v1/chat/completions` 调用外部模型；调用失败或返回结构不合法时，会回退到本地 `heuristic` provider，避免中断队列链路。
+
+`NEWS_MAX_AGE_HOURS` 是新闻时效性闸门，默认 24 小时。超过该时间窗口的新闻不会进入标准化候选链路，决策阶段也会再次兜底拒绝，避免旧新闻触发“最新利好”邮件。
 
 ## 安装依赖
 

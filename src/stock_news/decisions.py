@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from stock_news.config import get_settings
+from stock_news.freshness import evaluate_raw_item_freshness, freshness_rejection_reason
 from stock_news.models import AIAssessment, CandidateEvent, NormalizedEvent, PushDecision, RawItem
 
 MIN_BULLISH_SCORE = 90
@@ -59,11 +61,13 @@ def push_decision_to_dict(decision: PushDecision) -> dict[str, object]:
 
 
 def _threshold_snapshot() -> dict[str, object]:
+    settings = get_settings()
     return {
         "min_bullish_score": MIN_BULLISH_SCORE,
         "min_confidence_score": MIN_CONFIDENCE_SCORE,
         "min_source_trust": MIN_SOURCE_TRUST,
         "min_content_quality": MIN_CONTENT_QUALITY,
+        "news_max_age_hours": settings.news_max_age_hours,
         "blocking_risk_flags": sorted(BLOCKING_RISK_FLAGS),
     }
 
@@ -105,6 +109,10 @@ def _decision_reason(session: Session, assessment: AIAssessment) -> tuple[bool, 
     source = raw_item.source
     risk_flags = _risk_flags(assessment)
     blocking_flags = sorted(risk_flags.intersection(BLOCKING_RISK_FLAGS))
+    freshness = evaluate_raw_item_freshness(
+        raw_item,
+        max_age_hours=get_settings().news_max_age_hours,
+    )
 
     if assessment.bullish_score < MIN_BULLISH_SCORE:
         return False, f"利好强度不足：{assessment.bullish_score} < {MIN_BULLISH_SCORE}"
@@ -116,6 +124,8 @@ def _decision_reason(session: Session, assessment: AIAssessment) -> tuple[bool, 
         return False, (
             f"正文质量不足：{raw_item.content_quality_score or 0} < {MIN_CONTENT_QUALITY}"
         )
+    if not freshness.is_fresh:
+        return False, freshness_rejection_reason(freshness)
     if blocking_flags:
         return False, f"存在阻断风险标记：{'、'.join(blocking_flags)}"
     if _has_prior_push_for_same_event(session, assessment):

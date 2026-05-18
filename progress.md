@@ -87,3 +87,4 @@
 - 开始实现 `company-ir` 官方源抓取：七姐妹官方 feed/page 配置、`ingest company-ir`、`queue enqueue-company-ir` 和 RQ 链路接入。
 - 已新增中高优先级完善批次 A 设计文档：`docs/superpowers/specs/2026-05-18-production-readiness-batch-a-design.md`。
 - 开始实现批次 A：HTTP AI provider、SEC EDGAR 8-K connector、scheduler 和 monitoring。
+- 已开始补充新闻时效性闸门：默认 `NEWS_MAX_AGE_HOURS=24`，旧新闻在标准化和决策阶段都会被阻断。

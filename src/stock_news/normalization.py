@@ -6,7 +6,9 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from stock_news.config import get_settings
 from stock_news.content import hash_text
+from stock_news.freshness import evaluate_raw_item_freshness, freshness_rejection_reason
 from stock_news.models import NormalizedEvent, RawItem, WatchlistSymbol
 
 MIN_NORMALIZE_CONTENT_SCORE = 60
@@ -86,6 +88,18 @@ def normalize_raw_item(session: Session, *, raw_item_id: int) -> NormalizeResult
 
     if raw_item.content_fetch_status != "enriched":
         return NormalizeResult(raw_item.id, None, "skipped", "raw item is not enriched")
+
+    freshness = evaluate_raw_item_freshness(
+        raw_item,
+        max_age_hours=get_settings().news_max_age_hours,
+    )
+    if not freshness.is_fresh:
+        return NormalizeResult(
+            raw_item.id,
+            None,
+            "skipped",
+            freshness_rejection_reason(freshness),
+        )
 
     if (raw_item.content_quality_score or 0) < MIN_NORMALIZE_CONTENT_SCORE:
         return NormalizeResult(raw_item.id, None, "skipped", "content quality below threshold")
