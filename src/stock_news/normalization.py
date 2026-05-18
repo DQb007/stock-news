@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -61,12 +62,25 @@ def _symbol_tokens(symbol: WatchlistSymbol) -> list[str]:
     return [token.strip().lower() for token in tokens if token and token.strip()]
 
 
+def _contains_symbol_token(haystack: str, token: str) -> bool:
+    escaped = re.escape(token)
+    return re.search(rf"(?<![a-z0-9]){escaped}(?![a-z0-9])", haystack, re.IGNORECASE) is not None
+
+
 def match_watchlist_symbol(
     raw_item: RawItem, symbols: list[WatchlistSymbol]
 ) -> WatchlistSymbol | None:
     haystack = _text_for_matching(raw_item)
+    title = raw_item.raw_title or ""
+    symbols_by_ticker = {symbol.ticker.upper(): symbol for symbol in symbols}
+    prefix_match = re.match(r"^\s*([A-Z][A-Z0-9.\-]{0,31})\b", title)
+    if prefix_match:
+        prefixed_symbol = symbols_by_ticker.get(prefix_match.group(1).upper())
+        if prefixed_symbol is not None:
+            return prefixed_symbol
+
     for symbol in symbols:
-        if any(token in haystack for token in _symbol_tokens(symbol)):
+        if any(_contains_symbol_token(haystack, token) for token in _symbol_tokens(symbol)):
             return symbol
     return None
 

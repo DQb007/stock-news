@@ -36,6 +36,10 @@ RULE_PATTERNS: list[tuple[str, str, int, list[str]]] = [
             r"\bbreakthrough therapy\b",
             r"\bphase 3\b.*\bmet\b.*\bprimary endpoint\b",
             r"\bphase iii\b.*\bmet\b.*\bprimary endpoint\b",
+            r"\bphase 3\b.*\bdemonstrat(e|es|ed|ing)\b.*\bclinical benefit\b",
+            r"\bphase iii\b.*\bdemonstrat(e|es|ed|ing)\b.*\bclinical benefit\b",
+            r"\bsnda\b.*\bfiled\b",
+            r"\bregulatory submissions\b.*\b(expected|filed|submitted)\b",
         ],
     ),
     (

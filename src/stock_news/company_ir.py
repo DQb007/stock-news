@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlparse
 
@@ -10,10 +11,37 @@ from lxml import html
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from stock_news.config import get_settings
 from stock_news.content import hash_text, read_url_or_file
 from stock_news.models import NewsSource, RawItem, WatchlistSymbol
 
 COMPANY_IR_SOURCE_NAME = "company-ir"
+MONTHS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
 
 
 @dataclass(frozen=True)
@@ -67,6 +95,35 @@ def _entry_published_at(entry: object) -> datetime | None:
     if parsed.tzinfo is not None:
         parsed = parsed.astimezone(UTC).replace(tzinfo=None)
     return parsed
+
+
+def _parse_date_from_text(text: str) -> datetime | None:
+    match = re.search(
+        r"\b("
+        r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+        r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?|tember)?|oct(?:ober)?|"
+        r"nov(?:ember)?|dec(?:ember)?"
+        r")\s+([0-3]?\d),\s+(\d{4})\b",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    month = MONTHS[match.group(1).lower()]
+    day = int(match.group(2))
+    year = int(match.group(3))
+    try:
+        return datetime(year, month, day, 12)
+    except ValueError:
+        return None
+
+
+def _is_stale(published_at: datetime | None, *, max_age_hours: int) -> bool:
+    if published_at is None:
+        return False
+    now = datetime.now(UTC).replace(tzinfo=None)
+    age = now - published_at
+    return age > timedelta(hours=max_age_hours)
 
 
 def _rss_source_item_id(entry: object, url: str) -> str:
@@ -159,6 +216,7 @@ def _page_items(source: OfficialSourceConfig, *, limit: int | None) -> list[Disc
         if len(title) < 8:
             continue
         seen_urls.add(url)
+        published_at = _parse_date_from_text(title)
         items.append(
             DiscoveredOfficialItem(
                 ticker=source.ticker,
@@ -166,7 +224,7 @@ def _page_items(source: OfficialSourceConfig, *, limit: int | None) -> list[Disc
                 url=url,
                 title=title,
                 summary=f"{source.label} official page discovery",
-                published_at=None,
+                published_at=published_at,
                 source_item_id=url[:512],
             )
         )
@@ -215,8 +273,13 @@ def ingest_company_ir_sources(session: Session, *, limit: int = 20) -> CompanyIr
     skipped = 0
     raw_item_ids: list[int] = []
     per_source_limit = limit if limit > 0 else None
+    max_age_hours = get_settings().news_max_age_hours
     for official_source in official_sources:
         for item in _discover_items(official_source, limit=per_source_limit):
+            if _is_stale(item.published_at, max_age_hours=max_age_hours):
+                skipped += 1
+                continue
+
             title = f"{item.ticker} {item.title}".strip()
             fingerprint = hash_text(
                 f"{source.name}|{item.ticker}|{item.source_item_id}|{item.url}|{title}"
@@ -233,6 +296,9 @@ def ingest_company_ir_sources(session: Session, *, limit: int = 20) -> CompanyIr
                 )
             )
             if existing is not None:
+                if existing.published_at is None and item.published_at is not None:
+                    existing.published_at = item.published_at
+                    session.flush()
                 skipped += 1
                 raw_item_ids.append(existing.id)
                 continue

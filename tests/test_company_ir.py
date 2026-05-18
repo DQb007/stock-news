@@ -82,3 +82,30 @@ def test_page_items_discovers_matching_same_host_links(tmp_path: Path) -> None:
     assert items[0].ticker == "NVDA"
     assert items[0].title == "Major contract announcement"
     assert items[0].url.endswith("/news/major-contract")
+
+
+def test_page_items_parse_date_from_anchor_text(tmp_path: Path) -> None:
+    page = tmp_path / "official.html"
+    page.write_text(
+        """
+        <html>
+          <body>
+            <a href="/news/media-releases/pluvicto">Press release May 17, 2026 Pluvicto data</a>
+          </body>
+        </html>
+        """,
+        encoding="utf-8",
+    )
+
+    items = company_ir._page_items(
+        OfficialSourceConfig(
+            ticker="NVS",
+            label="Novartis News",
+            page_url=page.as_uri(),
+            link_include_patterns=["/news/media-releases/"],
+        ),
+        limit=10,
+    )
+
+    assert items[0].published_at is not None
+    assert items[0].published_at.isoformat() == "2026-05-17T12:00:00"

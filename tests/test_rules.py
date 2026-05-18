@@ -49,3 +49,19 @@ def test_negated_weak_signal_does_not_block_candidate_rules() -> None:
 
     assert matches
     assert matches[0].event_type == "MAJOR_CONTRACT_OR_CUSTOMER"
+
+
+def test_phase_three_clinical_benefit_rule_matches_regulatory_submission() -> None:
+    event = _event(
+        title="Sample Pharma Shows 58% Lower Risk of PSA Progression",
+        body=(
+            "The product is the first targeted agent to demonstrate a clinical benefit "
+            "for patients in a Phase III trial. The company also said an sNDA filed "
+            "in the US, China and Japan has decisions expected in H2 2026."
+        ),
+    )
+
+    matches = match_candidate_rules(event)
+
+    assert [match.event_type for match in matches] == ["FDA_APPROVAL_OR_BREAKTHROUGH"]
+    assert matches[0].rule_score == 95

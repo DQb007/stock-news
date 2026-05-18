@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from stock_news.config import get_settings
 from stock_news.content import hash_text
 from stock_news.models import NewsSource, RawItem, WatchlistSymbol
 
@@ -147,6 +148,7 @@ def ingest_sec_edgar_8k(session: Session, *, limit: int = 5) -> SecEdgarResult:
     skipped = 0
     raw_item_ids: list[int] = []
     per_company_limit = max(1, limit)
+    max_age_hours = get_settings().news_max_age_hours
     for company in companies:
         try:
             payload = _fetch_submissions(company.cik)
@@ -157,6 +159,11 @@ def ingest_sec_edgar_8k(session: Session, *, limit: int = 5) -> SecEdgarResult:
             payload, ticker=company.ticker, cik=company.cik, limit=per_company_limit
         )
         for filing in filings:
+            published_at = _parse_date(filing.filing_date)
+            if _is_stale(published_at, max_age_hours=max_age_hours):
+                skipped += 1
+                continue
+
             url = _filing_url(filing)
             title = f"{filing.ticker} SEC {filing.form} filing: {filing.accession_number}"
             summary = (
@@ -190,7 +197,7 @@ def ingest_sec_edgar_8k(session: Session, *, limit: int = 5) -> SecEdgarResult:
                 raw_title=title,
                 raw_summary=summary,
                 raw_body=None,
-                published_at=_parse_date(filing.filing_date),
+                published_at=published_at,
                 fetched_at=datetime.now(UTC).replace(tzinfo=None),
                 content_hash=fingerprint,
                 content_fetch_status="discovered",
@@ -213,3 +220,11 @@ def _parse_date(value: str) -> datetime | None:
         return datetime.fromisoformat(value)
     except ValueError:
         return None
+
+
+def _is_stale(published_at: datetime | None, *, max_age_hours: int) -> bool:
+    if published_at is None:
+        return False
+    now = datetime.now(UTC).replace(tzinfo=None)
+    age = now - published_at
+    return age > timedelta(hours=max_age_hours)
