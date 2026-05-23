@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>股票新闻运维控制台原型</title>
+  <style>
+    :root {
+      --ink: #e8edf1;
+      --muted: #8d9aa5;
+      --faint: #5c6973;
+      --page: #090c0d;
+      --nav: #0e1414;
+      --panel: #121918;
+      --panel-2: #151d1b;
+      --line: #26312f;
+      --line-soft: #1e2826;
+      --teal: #36d6bd;
+      --teal-dim: #153b36;
+      --green: #6ad489;
+      --amber: #e8b85f;
+      --red: #ee6d62;
+      --blue: #7fb4ff;
+      --violet: #b99cff;
+      --shadow: 0 18px 55px rgba(0, 0, 0, .38);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.018), transparent 260px),
+        linear-gradient(90deg, rgba(54,214,189,.045) 1px, transparent 1px),
+        var(--page);
+      background-size: auto, 44px 44px, auto;
+      font-family: "Aptos", "Segoe UI", "Microsoft YaHei", sans-serif;
+      letter-spacing: 0;
+    }
+
+    button, input, select { font: inherit; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 244px minmax(880px, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 18px 14px;
+      background: linear-gradient(180deg, #111918, #090d0d);
+      border-right: 1px solid var(--line);
+    }
+
+    .brand {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 8px 16px;
+      border-bottom: 1px solid var(--line-soft);
+      margin-bottom: 14px;
+    }
+
+    .mark {
+      height: 36px;
+      width: 36px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(54,214,189,.7);
+      border-radius: 8px;
+      color: var(--teal);
+      background: #0b1615;
+      font: 900 13px "Segoe UI", sans-serif;
+    }
+
+    .brand strong { display: block; font-size: 14px; line-height: 17px; }
+    .brand span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+
+    .nav-section { margin: 16px 0; }
+    .nav-title {
+      padding: 0 9px 7px;
+      color: var(--faint);
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .nav-item {
+      width: 100%;
+      min-height: 33px;
+      display: grid;
+      grid-template-columns: 20px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      color: #c4ced5;
+      background: transparent;
+      text-align: left;
+    }
+
+    .nav-item.active {
+      border-color: rgba(54,214,189,.55);
+      background: linear-gradient(90deg, rgba(54,214,189,.18), rgba(54,214,189,.04));
+      color: white;
+    }
+
+    .nav-item small {
+      color: var(--faint);
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .main { padding: 16px; min-width: 0; }
+
+    .topbar {
+      height: 54px;
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(18,25,24,.92);
+      box-shadow: var(--shadow);
+    }
+
+    .search {
+      height: 34px;
+      width: min(520px, 100%);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #090f0e;
+      color: var(--ink);
+      padding: 0 11px;
+      outline: none;
+    }
+
+    .userbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #ccd5db;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .role {
+      border: 1px solid rgba(185,156,255,.45);
+      color: var(--violet);
+      background: rgba(185,156,255,.11);
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-weight: 800;
+    }
+
+    .page-head {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+      gap: 18px;
+      margin: 18px 0 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 25px;
+      line-height: 31px;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .actions { display: flex; gap: 8px; }
+
+    .btn {
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 0 11px;
+      background: #121b1a;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .btn.primary {
+      border-color: rgba(54,214,189,.7);
+      background: var(--teal-dim);
+      color: #9ff4e7;
+    }
+
+    .btn.danger {
+      border-color: rgba(238,109,98,.58);
+      background: #331818;
+      color: #ffb3ad;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(118px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .metric {
+      min-height: 80px;
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #151d1b, #101615);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric::after {
+      content: "";
+      position: absolute;
+      left: 11px;
+      right: 11px;
+      bottom: 0;
+      height: 2px;
+      background: var(--metric-color, var(--teal));
+    }
+
+    .metric .label {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .metric .value {
+      margin-top: 7px;
+      font-size: 25px;
+      line-height: 28px;
+      font-weight: 900;
+    }
+
+    .metric .hint {
+      margin-top: 3px;
+      color: var(--faint);
+      font-size: 11px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(650px, 1fr) 360px;
+      gap: 12px;
+      align-items: start;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(18,25,24,.95);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      height: 48px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line-soft);
+      background: #111817;
+    }
+
+    .panel-head strong { font-size: 13px; }
+    .filters { display: flex; gap: 7px; }
+
+    select {
+      height: 30px;
+      min-width: 112px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #09100f;
+      color: var(--ink);
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line-soft);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--muted);
+      background: #0d1312;
+      font-size: 10px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    tbody tr.active td { background: rgba(54,214,189,.08); }
+    tbody tr:hover td { background: rgba(255,255,255,.025); }
+
+    .ticker {
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-weight: 900;
+      color: #f5f8fa;
+    }
+
+    .muted { color: var(--muted); }
+    .mono { font-family: "Cascadia Mono", Consolas, monospace; color: #b9c7d2; }
+
+    .score {
+      display: inline-grid;
+      grid-template-columns: 1fr;
+      gap: 2px;
+      min-width: 70px;
+      color: var(--green);
+      font-weight: 900;
+    }
+
+    .bar {
+      height: 3px;
+      width: 64px;
+      border-radius: 999px;
+      background: #26312f;
+      overflow: hidden;
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      width: var(--w);
+      background: currentColor;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      font-size: 10px;
+      font-weight: 900;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .ok { color: var(--green); background: rgba(106,212,137,.1); border-color: rgba(106,212,137,.35); }
+    .warn { color: var(--amber); background: rgba(232,184,95,.1); border-color: rgba(232,184,95,.35); }
+    .bad { color: var(--red); background: rgba(238,109,98,.1); border-color: rgba(238,109,98,.35); }
+    .info { color: var(--blue); background: rgba(127,180,255,.1); border-color: rgba(127,180,255,.35); }
+
+    .drawer {
+      position: sticky;
+      top: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #111817;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .drawer-head {
+      padding: 13px;
+      border-bottom: 1px solid var(--line-soft);
+      background: #151d1b;
+    }
+
+    .drawer-head .kicker {
+      color: var(--teal);
+      font-size: 10px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .drawer-head h2 {
+      margin: 5px 0 0;
+      font-size: 17px;
+      line-height: 22px;
+      letter-spacing: 0;
+    }
+
+    .drawer-body { padding: 12px; }
+
+    .section {
+      padding: 11px 0;
+      border-bottom: 1px solid var(--line-soft);
+    }
+
+    .section:first-child { padding-top: 0; }
+    .section:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    .section-title {
+      margin-bottom: 8px;
+      color: #f0f4f6;
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 5px 10px;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .kv span:nth-child(odd) { color: var(--muted); }
+
+    .quote {
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #0b1110;
+      color: #cfd9df;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 7px;
+      font-size: 12px;
+    }
+
+    .timeline-row {
+      display: grid;
+      grid-template-columns: 74px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      color: #cfd9df;
+    }
+
+    .drawer-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 1180px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; }
+      .metrics { grid-template-columns: repeat(3, 1fr); }
+      .workspace { grid-template-columns: 1fr; }
+      .drawer { position: relative; top: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="mark">SN</div>
+        <div>
+          <strong>股票新闻运维</strong>
+          <span>事件推送控制台</span>
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-title">总览</div>
+        <button class="nav-item active"><small>01</small><span>控制台</span><span class="badge ok">在线</span></button>
+        <button class="nav-item"><small>02</small><span>最近失败</span><span></span></button>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-title">事件链路</div>
+        <button class="nav-item"><small>03</small><span>候选事件</span><span class="badge warn">12</span></button>
+        <button class="nav-item"><small>04</small><span>AI 评分</span><span></span></button>
+        <button class="nav-item"><small>05</small><span>推送决策</span><span></span></button>
+        <button class="nav-item"><small>06</small><span>邮件记录</span><span class="badge bad">2</span></button>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-title">失败恢复</div>
+        <button class="nav-item"><small>07</small><span>流水线追踪</span><span></span></button>
+        <button class="nav-item"><small>08</small><span>死信任务</span><span class="badge bad">3</span></button>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-title">配置管理</div>
+        <button class="nav-item"><small>09</small><span>自选股</span><span></span></button>
+        <button class="nav-item"><small>10</small><span>新闻源</span><span></span></button>
+        <button class="nav-item"><small>11</small><span>收件人</span><span></span></button>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-title">安全审计</div>
+        <button class="nav-item"><small>12</small><span>后台用户</span><span></span></button>
+        <button class="nav-item"><small>13</small><span>审计日志</span><span></span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <input class="search" value="股票: NVS 状态: 推送 评分 > 90">
+        <div class="userbar">
+          <span>ops@internal.example</span>
+          <span class="role">operator</span>
+          <button class="btn">退出</button>
+        </div>
+      </header>
+
+      <section class="page-head">
+        <div>
+          <h1>运维控制台</h1>
+          <div class="subtitle">高分候选、推送决策、邮件失败和死信任务的统一排查入口。</div>
+        </div>
+        <div class="actions">
+          <button class="btn">刷新</button>
+          <button class="btn primary">手动运行调度</button>
+        </div>
+      </section>
+
+      <section class="metrics">
+        <div class="metric" style="--metric-color: var(--red)">
+          <div class="label">待处理死信</div>
+          <div class="value">3</div>
+          <div class="hint">2 个来自邮件发送</div>
+        </div>
+        <div class="metric" style="--metric-color: var(--amber)">
+          <div class="label">失败邮件</div>
+          <div class="value">2</div>
+          <div class="hint">可重试</div>
+        </div>
+        <div class="metric" style="--metric-color: var(--green)">
+          <div class="label">批准推送</div>
+          <div class="value">18</div>
+          <div class="hint">近 24 小时</div>
+        </div>
+        <div class="metric" style="--metric-color: var(--teal)">
+          <div class="label">候选事件</div>
+          <div class="value">64</div>
+          <div class="hint">12 个高分</div>
+        </div>
+        <div class="metric" style="--metric-color: var(--blue)">
+          <div class="label">启用来源</div>
+          <div class="value">11</div>
+          <div class="hint">SEC + IR + RSS</div>
+        </div>
+        <div class="metric" style="--metric-color: var(--violet)">
+          <div class="label">队列延迟</div>
+          <div class="value">42s</div>
+          <div class="hint">正常</div>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <div class="panel">
+          <div class="panel-head">
+            <strong>高价值事件链路</strong>
+            <div class="filters">
+              <select><option>全部股票</option></select>
+              <select><option>近 24 小时</option></select>
+              <select><option>评分降序</option></select>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>股票</th>
+                <th>事件</th>
+                <th>规则</th>
+                <th>AI 评分</th>
+                <th>决策</th>
+                <th>邮件</th>
+                <th>更新</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="active">
+                <td><span class="ticker">NVS</span><br><span class="muted">Novartis</span></td>
+                <td>心血管项目 III 期临床成功</td>
+                <td><span class="badge info">临床成功</span></td>
+                <td><span class="score">94 / 91<span class="bar"><span style="--w:94%"></span></span></span></td>
+                <td><span class="badge ok">推送</span></td>
+                <td><span class="badge bad">失败</span></td>
+                <td class="mono">09:42</td>
+              </tr>
+              <tr>
+                <td><span class="ticker">NVDA</span><br><span class="muted">NVIDIA</span></td>
+                <td>重大企业合同扩展</td>
+                <td><span class="badge info">重大合同</span></td>
+                <td><span class="score">92 / 88<span class="bar"><span style="--w:92%"></span></span></span></td>
+                <td><span class="badge ok">推送</span></td>
+                <td><span class="badge ok">已发送</span></td>
+                <td class="mono">09:18</td>
+              </tr>
+              <tr>
+                <td><span class="ticker">AAPL</span><br><span class="muted">Apple</span></td>
+                <td>供应链传闻被来源质量规则阻断</td>
+                <td><span class="badge warn">传闻拦截</span></td>
+                <td><span class="score" style="color:var(--amber)">72 / 63<span class="bar"><span style="--w:72%"></span></span></span></td>
+                <td><span class="badge bad">阻断</span></td>
+                <td><span class="badge">无</span></td>
+                <td class="mono">08:57</td>
+              </tr>
+              <tr>
+                <td><span class="ticker">MSFT</span><br><span class="muted">Microsoft</span></td>
+                <td>业绩超预期后上调指引</td>
+                <td><span class="badge info">业绩上调</span></td>
+                <td><span class="score">90 / 86<span class="bar"><span style="--w:90%"></span></span></span></td>
+                <td><span class="badge ok">推送</span></td>
+                <td><span class="badge ok">已发送</span></td>
+                <td class="mono">08:11</td>
+              </tr>
+              <tr>
+                <td><span class="ticker">MRNA</span><br><span class="muted">Moderna</span></td>
+                <td>监管文件需要人工证据复核</td>
+                <td><span class="badge warn">监管进展</span></td>
+                <td><span class="score" style="color:var(--amber)">87 / 79<span class="bar"><span style="--w:87%"></span></span></span></td>
+                <td><span class="badge warn">复核</span></td>
+                <td><span class="badge">无</span></td>
+                <td class="mono">07:44</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="drawer">
+          <div class="drawer-head">
+            <div class="kicker">已选事件</div>
+            <h2>NVS III 期临床成功</h2>
+          </div>
+          <div class="drawer-body">
+            <div class="section">
+              <div class="section-title">决策快照</div>
+              <div class="kv">
+                <span>股票</span><b>NVS</b>
+                <span>规则分</span><b>96</b>
+                <span>利好分</span><b style="color:var(--green)">94</b>
+                <span>置信分</span><b style="color:var(--green)">91</b>
+                <span>决策</span><span><span class="badge ok">应推送</span></span>
+              </div>
+            </div>
+            <div class="section">
+              <div class="section-title">AI 判断理由</div>
+              <div class="quote">临床终点达到且来源为公司官方投资者关系渠道。事件具备明确商业化路径，正文质量通过时效检查，未命中传闻或付费推广阻断条件。</div>
+            </div>
+            <div class="section">
+              <div class="section-title">流水线追踪</div>
+              <div class="timeline">
+                <div class="timeline-row"><span class="mono">09:38:10</span><span>事件标准化</span><span class="badge ok">成功</span></div>
+                <div class="timeline-row"><span class="mono">09:38:24</span><span>规则筛选</span><span class="badge ok">成功</span></div>
+                <div class="timeline-row"><span class="mono">09:39:02</span><span>AI 评分</span><span class="badge ok">成功</span></div>
+                <div class="timeline-row"><span class="mono">09:42:31</span><span>邮件发送</span><span class="badge bad">失败</span></div>
+              </div>
+            </div>
+            <div class="section">
+              <div class="section-title">运维操作</div>
+              <div class="drawer-actions">
+                <button class="btn primary">重试邮件</button>
+                <button class="btn danger">查看死信</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

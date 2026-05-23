@@ -19,7 +19,7 @@ def load_dotenv(path: str | Path = ".env") -> None:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip('"').strip("'")
-        os.environ.setdefault(key, value)
+        os.environ[key] = value
 
 
 def _bool_env(name: str, default: bool) -> bool:
@@ -41,6 +41,7 @@ class Settings:
     app_name: str
     app_env: str
     log_level: str
+    admin_session_secret: str
 
     mysql_host: str
     mysql_port: int
@@ -91,6 +92,7 @@ class Settings:
             "app_name": self.app_name,
             "app_env": self.app_env,
             "log_level": self.log_level,
+            "admin_session_secret": "***" if self.admin_session_secret else "",
             "mysql_host": self.mysql_host,
             "mysql_port": self.mysql_port,
             "mysql_database": self.mysql_database,
@@ -122,6 +124,12 @@ def get_settings() -> Settings:
         app_name=os.getenv("APP_NAME", "stock-news"),
         app_env=os.getenv("APP_ENV", "development"),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
+        admin_session_secret=(
+            os.getenv("ADMIN_SESSION_SECRET")
+            or os.getenv("APP_SECRET")
+            or os.getenv("MYSQL_PASSWORD")
+            or "stock-news-dev-session-secret"
+        ),
         mysql_host=os.getenv("MYSQL_HOST", "127.0.0.1"),
         mysql_port=_int_env("MYSQL_PORT", 3306),
         mysql_database=os.getenv("MYSQL_DATABASE", "stock_news"),

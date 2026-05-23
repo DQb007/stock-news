@@ -4,6 +4,8 @@ import argparse
 import json
 import sys
 
+from sqlalchemy import select
+
 from stock_news.checks import check_mysql, check_redis, run_checks
 from stock_news.config import get_settings
 from stock_news.logging import configure_logging
@@ -73,6 +75,38 @@ def build_parser() -> argparse.ArgumentParser:
         "delete", help="Delete an email recipient."
     )
     recipients_delete.add_argument("--email", required=True)
+
+    admin_users_parser = subparsers.add_parser("admin-users", help="Manage admin users.")
+    admin_users_subparsers = admin_users_parser.add_subparsers(
+        dest="admin_users_command", required=True
+    )
+    admin_users_subparsers.add_parser("list", help="List admin users.")
+    admin_users_create = admin_users_subparsers.add_parser(
+        "create", help="Create an admin user."
+    )
+    admin_users_create.add_argument("--email", required=True)
+    admin_users_create.add_argument("--password", required=True)
+    admin_users_create.add_argument(
+        "--role", choices=["viewer", "operator", "admin"], default="viewer"
+    )
+    admin_users_create.add_argument("--enabled", choices=["true", "false"], default="true")
+    admin_users_set_enabled = admin_users_subparsers.add_parser(
+        "set-enabled", help="Enable or disable an admin user."
+    )
+    admin_users_set_enabled.add_argument("--email", required=True)
+    admin_users_set_enabled.add_argument("--enabled", choices=["true", "false"], required=True)
+    admin_users_set_role = admin_users_subparsers.add_parser(
+        "set-role", help="Change an admin user's role."
+    )
+    admin_users_set_role.add_argument("--email", required=True)
+    admin_users_set_role.add_argument(
+        "--role", choices=["viewer", "operator", "admin"], required=True
+    )
+    admin_users_reset_password = admin_users_subparsers.add_parser(
+        "reset-password", help="Reset an admin user's password."
+    )
+    admin_users_reset_password.add_argument("--email", required=True)
+    admin_users_reset_password.add_argument("--password", required=True)
 
     ingest_parser = subparsers.add_parser("ingest", help="Fetch and enrich news items.")
     ingest_subparsers = ingest_parser.add_subparsers(dest="ingest_command", required=True)
@@ -166,6 +200,9 @@ def build_parser() -> argparse.ArgumentParser:
     email_preview.add_argument("--push-decision-id", type=int, required=True)
     email_send = email_subparsers.add_parser("send", help="Send one approved push email.")
     email_send.add_argument("--push-decision-id", type=int, required=True)
+    email_test = email_subparsers.add_parser("test-send", help="Send one HTML test email.")
+    email_test.add_argument("--to", required=True)
+    email_test.add_argument("--subject", default="【测试】超级利好邮件样式预览")
     email_pending = email_subparsers.add_parser("send-pending", help="Send pending emails.")
     email_pending.add_argument("--limit", type=int, default=20)
     email_retry = email_subparsers.add_parser("retry", help="Retry one failed email delivery.")
@@ -220,6 +257,33 @@ def build_parser() -> argparse.ArgumentParser:
     monitor_parser = subparsers.add_parser("monitor", help="Show monitoring summaries.")
     monitor_subparsers = monitor_parser.add_subparsers(dest="monitor_command", required=True)
     monitor_subparsers.add_parser("summary", help="Show system summary.")
+
+    pipeline_parser = subparsers.add_parser("pipeline", help="Inspect pipeline traces.")
+    pipeline_subparsers = pipeline_parser.add_subparsers(
+        dest="pipeline_command", required=True
+    )
+    pipeline_traces = pipeline_subparsers.add_parser("traces", help="List pipeline traces.")
+    pipeline_traces.add_argument("--status", default="")
+    pipeline_traces.add_argument("--task-name", default="")
+    pipeline_traces.add_argument("--limit", type=int, default=20)
+
+    dead_letter_parser = subparsers.add_parser(
+        "dead-letter", help="Inspect and replay failed jobs."
+    )
+    dead_letter_subparsers = dead_letter_parser.add_subparsers(
+        dest="dead_letter_command", required=True
+    )
+    dead_letter_list = dead_letter_subparsers.add_parser("list", help="List dead letters.")
+    dead_letter_list.add_argument("--status", default="")
+    dead_letter_list.add_argument("--limit", type=int, default=20)
+    dead_letter_replay = dead_letter_subparsers.add_parser(
+        "replay", help="Replay one dead letter job."
+    )
+    dead_letter_replay.add_argument("--dead-letter-id", type=int, required=True)
+    dead_letter_ignore = dead_letter_subparsers.add_parser(
+        "ignore", help="Mark one dead letter as ignored."
+    )
+    dead_letter_ignore.add_argument("--dead-letter-id", type=int, required=True)
     return parser
 
 
@@ -359,6 +423,48 @@ def main(argv: list[str] | None = None) -> int:
                 normalized_email = args.email.strip().lower()
                 deleted = delete_recipient(session, email=args.email)
                 return _print_json({"deleted": deleted, "email": normalized_email})
+
+    if args.command == "admin-users":
+        from stock_news.admin_auth import (
+            admin_user_to_dict,
+            create_admin_user,
+            list_admin_users,
+            reset_admin_user_password,
+            set_admin_user_enabled,
+            set_admin_user_role,
+        )
+        from stock_news.db import SessionLocal
+
+        with SessionLocal() as session:
+            if args.admin_users_command == "list":
+                users = list_admin_users(session)
+                return _print_json([admin_user_to_dict(user) for user in users])
+            if args.admin_users_command == "create":
+                user = create_admin_user(
+                    session,
+                    email=args.email,
+                    password=args.password,
+                    role=args.role,
+                    enabled=_parse_bool(args.enabled),
+                )
+                return _print_json(admin_user_to_dict(user))
+            if args.admin_users_command == "set-enabled":
+                user = set_admin_user_enabled(
+                    session,
+                    email=args.email,
+                    enabled=_parse_bool(args.enabled),
+                )
+                return _print_json(admin_user_to_dict(user))
+            if args.admin_users_command == "set-role":
+                user = set_admin_user_role(session, email=args.email, role=args.role)
+                return _print_json(admin_user_to_dict(user))
+            if args.admin_users_command == "reset-password":
+                user = reset_admin_user_password(
+                    session,
+                    email=args.email,
+                    password=args.password,
+                )
+                return _print_json(admin_user_to_dict(user))
 
     if args.command == "ingest":
         from stock_news.company_ir import company_ir_result_to_dict, ingest_company_ir_sources
@@ -545,6 +651,7 @@ def main(argv: list[str] | None = None) -> int:
             retry_failed_email,
             send_pending_push_emails,
             send_push_email,
+            send_test_email,
         )
         from stock_news.models import PushDecision
 
@@ -559,6 +666,23 @@ def main(argv: list[str] | None = None) -> int:
                     session,
                     push_decision_id=args.push_decision_id,
                     settings=settings,
+                )
+                return _print_json(email_send_result_to_dict(result))
+            if args.email_command == "test-send":
+                decision = session.scalar(
+                    select(PushDecision)
+                    .where(PushDecision.should_push.is_(True))
+                    .order_by(PushDecision.id.desc())
+                )
+                if decision is None:
+                    raise ValueError("no approved push decision found for test email")
+                preview = email_preview_to_dict(decision)
+                result = send_test_email(
+                    settings,
+                    recipients=[args.to.strip().lower()],
+                    subject=args.subject,
+                    body=str(preview["body"]),
+                    html_body=str(preview["html_body"]),
                 )
                 return _print_json(email_send_result_to_dict(result))
             if args.email_command == "send-pending":
@@ -673,6 +797,44 @@ def main(argv: list[str] | None = None) -> int:
         with SessionLocal() as session:
             if args.monitor_command == "summary":
                 return _print_json(monitoring_summary(session, settings))
+
+    if args.command == "pipeline":
+        from stock_news.db import SessionLocal
+        from stock_news.tracing import list_traces, trace_to_dict
+
+        with SessionLocal() as session:
+            if args.pipeline_command == "traces":
+                traces = list_traces(
+                    session,
+                    status=args.status or None,
+                    task_name=args.task_name or None,
+                    limit=args.limit,
+                )
+                return _print_json([trace_to_dict(trace) for trace in traces])
+
+    if args.command == "dead-letter":
+        from stock_news.db import SessionLocal
+        from stock_news.jobs import ignore_dead_letter, replay_dead_letter
+        from stock_news.tracing import dead_letter_to_dict, list_dead_letters
+
+        with SessionLocal() as session:
+            if args.dead_letter_command == "list":
+                dead_letters = list_dead_letters(
+                    session,
+                    status=args.status or None,
+                    limit=args.limit,
+                )
+                return _print_json(
+                    [dead_letter_to_dict(dead_letter) for dead_letter in dead_letters]
+                )
+            if args.dead_letter_command == "replay":
+                return _print_json(
+                    replay_dead_letter(session, dead_letter_id=args.dead_letter_id)
+                )
+            if args.dead_letter_command == "ignore":
+                return _print_json(
+                    ignore_dead_letter(session, dead_letter_id=args.dead_letter_id)
+                )
 
     if args.command == "check":
         if args.target == "mysql":

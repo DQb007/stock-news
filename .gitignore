@@ -7,6 +7,7 @@ __pycache__/
 
 # Virtual environments
 .venv/
+.venv-linux/
 venv/
 
 # Local configuration
@@ -14,6 +15,12 @@ venv/
 
 # Logs
 *.log
+.run/
+
+# Frontend
+admin-ui/node_modules/
+admin-ui/.npm-cache/
+admin-ui/dist/
 
 # OS/editor
 .DS_Store

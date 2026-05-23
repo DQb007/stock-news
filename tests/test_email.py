@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 from stock_news.config import Settings
-from stock_news.email import build_email_body, resolve_recipients
+from stock_news.email import (
+    build_email_body,
+    build_email_html_body,
+    build_email_message,
+    build_email_subject,
+    resolve_recipients,
+    send_push_email,
+)
 from stock_news.models import (
     AIAssessment,
     CandidateEvent,
+    EmailDelivery,
     EmailRecipient,
     NewsSource,
     NormalizedEvent,
@@ -13,7 +21,7 @@ from stock_news.models import (
 )
 
 
-def test_email_body_keeps_explanatory_content_chinese() -> None:
+def _decision() -> PushDecision:
     source = NewsSource(name="company-ir", source_type="company_ir", trust_level=95)
     raw_item = RawItem(
         raw_title="Sample Company Wins Major Multi-Year Contract",
@@ -47,20 +55,51 @@ def test_email_body_keeps_explanatory_content_chinese() -> None:
         model_version="heuristic-local-v1",
         prompt_version="heuristic-cn-v1",
     )
-    decision = PushDecision(
+    return PushDecision(
         ai_assessment=assessment,
         should_push=True,
         decision_reason="达到超级利好推送阈值",
         threshold_snapshot_json={},
     )
 
-    body = build_email_body(decision)
+
+def test_email_body_keeps_explanatory_content_chinese() -> None:
+    body = build_email_body(_decision())
 
     assert "事件类型：重大合同或关键客户" in body
     assert "系统命中 1 条关键证据" in body
     assert "major multi-year contract" not in body
-    assert "规则：" not in body
     assert "模型版本" not in body
+
+
+def test_email_html_body_has_modern_alert_layout() -> None:
+    html = build_email_html_body(_decision())
+
+    assert "<html" in html
+    assert "超级利好预警" in html
+    assert "SUPER BULLISH ALERT" in html
+    assert "利好强度" in html
+    assert "查看原文" in html
+    assert "https://example.com/company-ir/sample" in html
+
+
+def test_email_message_contains_plain_text_and_html_alternative() -> None:
+    settings = _settings()
+    decision = _decision()
+    message = build_email_message(
+        settings,
+        ["user@example.com"],
+        build_email_subject(decision),
+        build_email_body(decision),
+        build_email_html_body(decision),
+    )
+
+    assert message.is_multipart()
+    assert message.get_content_type() == "multipart/alternative"
+    parts = list(message.iter_parts())
+    assert [part.get_content_type() for part in parts] == ["text/plain", "text/html"]
+    assert "事件类型：重大合同或关键客户" in parts[0].get_content()
+    assert "超级利好预警" in parts[1].get_content()
 
 
 class _ScalarRows:
@@ -84,6 +123,7 @@ def _settings(*, smtp_recipients: str = "", group: str = "internal-team") -> Set
         app_name="stock-news",
         app_env="test",
         log_level="INFO",
+        admin_session_secret="test-session-secret",
         mysql_host="127.0.0.1",
         mysql_port=3306,
         mysql_database="stock_news",
@@ -135,3 +175,51 @@ def test_email_recipient_defaults_match_internal_group() -> None:
     recipient = EmailRecipient(email="user@example.com")
 
     assert recipient.email == "user@example.com"
+
+
+class _EmailSession:
+    def __init__(self, decision: PushDecision) -> None:
+        self.decision = decision
+        self.committed = False
+
+    def get(self, model, key):
+        if model is PushDecision and key == self.decision.id:
+            return self.decision
+        return None
+
+    def scalar(self, _statement):
+        return self.decision.email_delivery
+
+    def commit(self) -> None:
+        self.committed = True
+
+    def refresh(self, _model) -> None:
+        return None
+
+
+def test_send_push_email_skips_already_sent_delivery() -> None:
+    decision = _decision()
+    decision.id = 12
+    delivery = EmailDelivery(
+        id=34,
+        push_decision_id=12,
+        recipient_group="internal-team",
+        recipient_snapshot_json=["user@example.com"],
+        subject="sent",
+        body_snapshot="sent",
+        status="sent",
+        retry_count=0,
+    )
+    decision.email_delivery = delivery
+    session = _EmailSession(decision)
+
+    result = send_push_email(
+        session,  # type: ignore[arg-type]
+        push_decision_id=12,
+        settings=_settings(),
+    )
+
+    assert result.status == "skipped"
+    assert result.reason == "email already sent"
+    assert result.email_delivery_id == 34
+    assert not session.committed

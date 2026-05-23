@@ -31,9 +31,17 @@ def read_url_or_file(location: str, *, timeout_seconds: float = 15.0) -> str:
     if parsed.scheme in {"http", "https"}:
         headers = {
             "User-Agent": (
-                "stock-news/0.1 "
-                "(internal research alert system; contact configured operator)"
-            )
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/136.0.0.0 Safari/537.36"
+            ),
+            "Accept": (
+                "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                "image/avif,image/webp,*/*;q=0.8"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
         }
         response = httpx.get(
             location, headers=headers, follow_redirects=True, timeout=timeout_seconds

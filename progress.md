@@ -1,5 +1,25 @@
 # Progress
 
+## 2026-05-19 Debian 12 部署分析与最新新闻验证
+
+- 开始分析 Debian 12 部署方式，并本地测试最新新闻获取。
+- 已确认项目为 Python 3.12+、FastAPI、SQLAlchemy/Alembic、MySQL/MariaDB、Redis/RQ、httpx/feedparser/trafilatura、可选 React 管理台。
+- `rg` 在当前 Windows 环境执行被拒绝，改用 PowerShell 原生命令读取文件。
+- 当前工作区已有大量未提交改动；本次只追加计划/进度记录，不回滚或整理既有改动。
+- 本地检查通过：`stock_news.cli check` 返回 MySQL/Redis 均 `ok`；`alembic current` 返回 `20260518_0004 (head)`。
+- 本地最新新闻同步验证：Yahoo Finance NVDA RSS 新增 raw item `348`、`349`、`350`，均成功正文补全并标准化；规则筛选未生成候选事件。
+- 本地 SEC EDGAR 验证：SEC API 请求成功，但最近 8-K 因超过 `NEWS_MAX_AGE_HOURS=24` 被跳过，`created: 0, skipped: 46`。
+- 本地队列验证：`scheduler run-once` 入队失败，Redis 服务端版本为 `3.0.504`，RQ 触发 `HSET wrong number of arguments`。Debian 12 应使用 Redis 7。
+- 本地 company-ir 验证：AAPL 单源可用；全量官方 IR 超时，逐源定位 Google Keyword 和 Alphabet Blog RSS 慢且无条目。
+
+## 2026-05-23 GitHub 上传准备
+
+- 已清理本地运行产物：`.env`、虚拟环境、Python/ruff/pytest 缓存、uvicorn 日志、`.run`、`.superpowers`、`admin-ui/node_modules`、`admin-ui/dist`、`admin-ui/.npm-cache`。
+- 已补充 `.gitignore`，覆盖 `.venv-linux/`、`.run/`、前端依赖缓存和构建产物。
+- 已修复 ruff 格式问题和登录测试中旧 Redis session monkeypatch。
+- 验证通过：`.venv\Scripts\python -m ruff check .`、`.venv\Scripts\python -m pytest -q`（73 passed）、`admin-ui` 下 `npm run build`。
+- 已检查未跟踪文件和密钥模式；待上传内容只包含源码、测试、迁移、文档和前端源文件。
+
 ## 2026-05-18
 
 - 已完成中文设计文档：`docs/superpowers/specs/2026-05-18-stock-news-push-design.md`。
@@ -88,3 +108,70 @@
 - 已新增中高优先级完善批次 A 设计文档：`docs/superpowers/specs/2026-05-18-production-readiness-batch-a-design.md`。
 - 开始实现批次 A：HTTP AI provider、SEC EDGAR 8-K connector、scheduler 和 monitoring。
 - 已开始补充新闻时效性闸门：默认 `NEWS_MAX_AGE_HOURS=24`，旧新闻在标准化和决策阶段都会被阻断。
+- 已确认 React 后台管理系统设计：采用运维控制台优先，页面主语言使用中文，当前 FastAPI 内嵌 HTML 管理页不作为最终视觉标准。
+- 已创建中文运维控制台原型：`docs/superpowers/mockups/admin-console-operations.html` 和 `docs/superpowers/mockups/admin-console-operations.png`。
+- 已将 React 后台设计补充写入：`docs/superpowers/specs/2026-05-18-react-admin-console-design.md`。
+- 已创建 React 后台实施计划：`docs/superpowers/specs/2026-05-18-react-admin-console-implementation-plan.md`。
+
+## 2026-05-19 恢复记录
+
+- 当前分支：`codex/react-admin-console-phase1`。
+- 主线 MVP Phase 1 到 Phase 10 已完成，最近提交停在 `3402759 Test latest bullish news flow with Novartis`。
+- 当前工作区有大量未提交改动，主要集中在生产完善批次 A 和 React 后台 Phase 1 的后端基础。
+- 已恢复确认：`admin_users`、`admin_audit_logs` 迁移已存在，`admin_auth.py` 和 `admin_audit.py` 已实现基础后台鉴权、Redis session、角色权限和审计脱敏工具。
+- 已恢复确认：`pipeline_traces`、`dead_letter_jobs` 迁移、模型、服务和测试已存在，后续可用于失败恢复页面。
+- 已恢复确认：`web_admin.py` 已有登录、登出、`/admin/api/auth/me` 接口，但多数 `/admin/api/*` 资源接口还没有统一接入登录态、角色权限和审计。
+- 已恢复确认：React/Vite 前端目录 `admin-ui/` 尚未创建。
+- 下一步建议：先完成 React 后台实施计划 Phase 1 剩余项，包括后台用户 CLI、资源接口权限保护、写操作审计和对应测试；再进入 Phase 2 资源接口整理。
+- 已继续完成 React 后台 Phase 1：新增 `admin-users` CLI，支持创建、列表、启停、改角色和重置密码。
+- 已给现有 `/admin/api/*` 资源接口接入登录态保护；配置写操作要求 `config:write`，新闻源启停允许 `operator` 的 `source:set_enabled` 权限。
+- 已给现有配置写接口接入审计，成功和失败都会写 `admin_audit_logs`，并复用敏感字段脱敏。
+- 已新增测试：`test_admin_auth.py`、`test_admin_audit.py`、`test_cli_admin_users.py`，并扩展 `test_web_admin.py` 覆盖审计成功/失败路径。
+- 验证通过：`.venv\Scripts\python -m pytest -q`，结果 `59 passed`。
+- 验证通过：`.venv\Scripts\python -m ruff check .`。
+- 下一步：进入 React 后台实施计划 Phase 2，整理 dashboard、配置管理、事件链路、失败恢复和审计日志 `/admin/api/*` 接口。
+- 已继续完成 React 后台 Phase 2：新增 `/admin/api/dashboard/summary`、`/admin/api/dashboard/recent-failures`、`/admin/api/scheduler/run-once`。
+- 已新增后台用户管理 API：列表、创建、启停、改角色、重置密码，并接入 `admin_users:write` 权限和审计。
+- 已新增事件链路 API：候选事件、AI 评分、推送决策、邮件记录的列表和详情；列表支持 `limit`、`offset` 和基础筛选。
+- 已新增操作 API：邮件重试、死信重放、死信忽略，并接入 `operator` 对应权限和审计。
+- 已新增失败恢复和审计 API：pipeline trace 列表/详情、dead letter 列表/详情、audit log 列表/详情。
+- 已扩展 `test_web_admin.py` 覆盖 Phase 2 新接口、审计和 dashboard failure 聚合。
+- 验证通过：`.venv\Scripts\python -m pytest -q`，结果 `63 passed`。
+- 验证通过：`.venv\Scripts\python -m ruff check .`。
+- 下一步：进入 React 后台实施计划 Phase 3，创建 `admin-ui/` 并搭建 React/Vite 前端骨架。
+- 已继续完成 React 后台 Phase 3：创建 `admin-ui/`，配置 Vite、React、TypeScript、React Router、TanStack Query 和 lucide-react。
+- 已实现前端 API client，默认 `credentials: "include"`，并统一解析 `{"detail": ...}` 错误。
+- 已实现认证骨架：`/admin/api/auth/me` 登录态校验、登录页、受保护路由、401 跳转登录、403 中文权限不足状态。
+- 已实现 `AppShell`、左侧中文导航、顶部用户栏、退出登录、`RoleGate`、`StatusBadge` 和 Dashboard 骨架。
+- 已建立深色中性底、青绿/琥珀/红状态色、紧凑运维控制台风格的 CSS token 和全局样式。
+- npm 默认缓存目录权限不足，已使用 `npm install --cache .\.npm-cache` 安装依赖。
+- 沙箱内 `npm run build` 因 Vite/esbuild 访问上级目录被拒绝失败；已按权限流程提升执行 `npm run build`，构建成功并输出 `admin-ui/dist`。
+- 验证通过：`cd admin-ui && npm run build`。
+- 验证通过：`.venv\Scripts\python -m pytest -q`，结果 `63 passed`。
+- 验证通过：`.venv\Scripts\python -m ruff check .`。
+- 下一步：进入 React 后台实施计划 Phase 4，实现 Dashboard 真实信息密度、`DataTable`、`FilterBar`、`DetailDrawer` 和事件链路页面。
+- 已继续完成 React 后台 Phase 4：新增共享 `DataTable`、`FilterBar`、`DetailDrawer`、`JsonBlock`。
+- 已新增事件链路 API helper：候选事件、AI 评分、推送决策、邮件记录的列表、详情和邮件重试。
+- 已实现候选事件、AI 评分、推送决策、邮件记录页面，支持加载态、空态、错误态、分页、筛选、表内搜索和点击行打开详情抽屉。
+- 邮件记录详情抽屉已按 `email:retry` 权限显示“重试邮件”按钮。
+- Dashboard 已补充最近失败聚合区块，展示 pipeline trace、dead letter 和失败邮件摘要。
+- 已扩展前端样式：表格、筛选栏、详情抽屉、JSON 展示、失败摘要列表，保持深色高密度运维控制台风格。
+- 验证通过：`cd admin-ui && npm run build`。
+- 验证通过：`.venv\Scripts\python -m pytest -q`，结果 `63 passed`。
+- 验证通过：`.venv\Scripts\python -m ruff check .`。
+- 下一步：进入 React 后台实施计划 Phase 5，实现 Pipeline trace、Dead letter、配置管理、后台用户和审计日志页面，补确认弹窗和资源表单抽屉。
+- 已继续完成 React 后台 Phase 5：新增 `adminResources.ts`，覆盖 recovery、configuration、security 相关 API helper 和类型。
+- 已新增 `ConfirmDialog` 和 `ResourceFormDrawer`，用于危险操作确认和配置表单编辑。
+- 已实现 Pipeline trace 页面和 Dead letter 页面；死信重放/忽略有二次确认，操作失败不做乐观更新。
+- 已实现自选股、新闻源、收件人配置管理页面，支持列表、启停、编辑、新增和删除确认。
+- 已实现后台用户管理页面，支持新增用户、启停、切换角色和重置密码。
+- 已实现审计日志页面，支持按状态和邮箱/动作筛选，详情展示脱敏 before/after JSON。
+- 验证通过：`cd admin-ui && npm run build`。
+- 验证通过：`.venv\Scripts\python -m pytest -q`，结果 `63 passed`。
+- 验证通过：`.venv\Scripts\python -m ruff check .`。
+- 下一步：进入 React 后台实施计划 Phase 6，FastAPI 挂载 `admin-ui/dist` 到 `/admin`，支持 SPA fallback，并更新 README。
+- 已继续完成 React 后台 Phase 6：FastAPI 新增 `/admin` 与 `/admin/{path:path}` React SPA 静态 fallback。
+- `/admin/api/*` 明确不由 SPA fallback 处理，继续由 `web_admin.py` API router 提供。
+- 旧内嵌 HTML 管理台入口已移除，React build 产物 `admin-ui/dist/index.html` 成为 `/admin` 页面来源。
+- 已新增 `tests/test_admin_static.py`，覆盖 `/admin`、`/admin/pipeline-traces` 子路由 fallback、静态 asset 返回、`/admin/api/*` 不被静态 fallback 吞掉。
+- README 已补充 React 后台构建、访问、SPA fallback 和首个后台管理员创建命令。

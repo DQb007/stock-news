@@ -27,6 +27,18 @@ class CandidateFilterResult:
 
 RULE_PATTERNS: list[tuple[str, str, int, list[str]]] = [
     (
+        "NASDAQ100_INDEX_INCLUSION",
+        "nasdaq100_index_inclusion_v1",
+        95,
+        [
+            r"\badded to the nasdaq-100\b",
+            r"\bjoining the nasdaq-100\b",
+            r"\bincluded in the nasdaq-100\b",
+            r"\bwill join the nasdaq-100\b",
+            r"\bwill be added to the nasdaq-100\b",
+        ],
+    ),
+    (
         "FDA_APPROVAL_OR_BREAKTHROUGH",
         "fda_approval_or_breakthrough_v1",
         95,
@@ -106,6 +118,19 @@ RULE_PATTERNS: list[tuple[str, str, int, list[str]]] = [
             r"\blicense approval\b",
         ],
     ),
+    (
+        "NASDAQ_UPLISTING_OR_LISTING",
+        "nasdaq_uplisting_or_listing_v1",
+        78,
+        [
+            r"\buplisted to the nasdaq\b",
+            r"\bcommence trading on the nasdaq\b",
+            r"\bbegan trading on the nasdaq\b",
+            r"\bapproved for listing on the nasdaq\b",
+            r"\bapproved to list on the nasdaq\b",
+            r"\btransfer to the nasdaq\b",
+        ],
+    ),
 ]
 
 
@@ -177,6 +202,8 @@ def match_candidate_rules(event: NormalizedEvent) -> list[RuleMatch]:
     text = _event_text(event)
     if _has_negative_or_weak_signal(text):
         return []
+    if "nasdaq composite" in text:
+        text = text.replace("nasdaq composite", "")
 
     matches: list[RuleMatch] = []
     for event_type, rule_id, score, patterns in RULE_PATTERNS:

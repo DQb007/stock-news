@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from typing import Protocol
 from urllib.parse import urljoin
 
@@ -17,6 +18,7 @@ MODEL_VERSION = "heuristic-local-v1"
 HTTP_PROMPT_VERSION = "http-structured-cn-v1"
 
 EVENT_TYPE_CN = {
+    "NASDAQ100_INDEX_INCLUSION": "纳斯达克100指数纳入",
     "FDA_APPROVAL_OR_BREAKTHROUGH": "FDA/临床/监管重大成功",
     "EARNINGS_BEAT_AND_RAISE": "财报超预期并上调指引",
     "MAJOR_CONTRACT_OR_CUSTOMER": "重大合同或关键客户",
@@ -24,7 +26,23 @@ EVENT_TYPE_CN = {
     "LARGE_BUYBACK_OR_DIVIDEND": "大额回购或特别股息",
     "STRATEGIC_PARTNERSHIP": "战略合作",
     "LEGAL_OR_REGULATORY_WIN": "法律或监管胜利",
+    "NASDAQ_UPLISTING_OR_LISTING": "纳斯达克上市或升板",
 }
+
+IMPACT_HORIZON_CN = {
+    "short_term": "短期",
+    "medium_term": "中期",
+    "long_term": "长期",
+}
+
+RISK_FLAG_CN = {
+    "source_trust_medium_or_low": "来源可信度偏低",
+    "content_quality_moderate": "正文质量一般",
+    "invalid_risk_flags": "风险标记格式异常",
+}
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_EN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9%+./-]*")
 
 
 @dataclass(frozen=True)
@@ -76,12 +94,10 @@ class HttpAssessmentProvider:
         self.fallback = fallback or HeuristicAssessmentProvider()
 
     def assess(self, candidate: CandidateEvent) -> AssessmentOutput:
-        try:
-            output = self._assess_http(candidate)
-            validate_assessment_output(output)
-            return output
-        except Exception:  # noqa: BLE001 - AI failures must not break the pipeline.
-            return self.fallback.assess(candidate)
+        output = self._assess_http(candidate)
+        validate_assessment_output(output)
+        validate_chinese_assessment_output(output)
+        return output
 
     def _assess_http(self, candidate: CandidateEvent) -> AssessmentOutput:
         payload = _candidate_payload(candidate)
@@ -91,14 +107,8 @@ class HttpAssessmentProvider:
             json={
                 "model": self.model,
                 "messages": [
-                    {
-                        "role": "system",
-                        "content": _system_prompt(),
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps(payload, ensure_ascii=False),
-                    },
+                    {"role": "system", "content": _system_prompt()},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
                 ],
                 "temperature": 0,
                 "response_format": {"type": "json_object"},
@@ -112,7 +122,7 @@ class HttpAssessmentProvider:
         return AssessmentOutput(
             bullish_score=int(parsed["bullish_score"]),
             confidence_score=int(parsed["confidence_score"]),
-            event_type=str(parsed["event_type"]),
+            event_type=candidate.event_type,
             impact_horizon=str(parsed["impact_horizon"]),
             risk_flags=[str(flag) for flag in parsed.get("risk_flags", [])],
             cn_title=str(parsed["cn_title"]),
@@ -158,12 +168,34 @@ def validate_assessment_output(output: AssessmentOutput) -> None:
         raise ValueError("risk_flags must be a list of non-empty strings")
 
 
+def validate_chinese_assessment_output(output: AssessmentOutput) -> None:
+    for field_name, value in {
+        "cn_title": output.cn_title,
+        "cn_summary": output.cn_summary,
+        "cn_bullish_reason": output.cn_bullish_reason,
+        "cn_risk_note": output.cn_risk_note,
+        "evidence_summary": output.evidence_summary,
+    }.items():
+        if not _is_chinese_dominant(value):
+            raise ValueError(f"{field_name} must be primarily Chinese")
+
+
+def _is_chinese_dominant(value: str) -> bool:
+    if not _CJK_RE.search(value):
+        return False
+    english_words = _EN_WORD_RE.findall(value)
+    if len(english_words) <= 8:
+        return True
+    return len("".join(english_words)) <= max(24, len(value) * 0.35)
+
+
 def get_assessment_provider(provider_name: str | None = None) -> AssessmentProvider:
-    normalized = (provider_name or "heuristic").strip().lower()
+    settings = get_settings()
+    configured_provider = provider_name if provider_name is not None else settings.ai_provider
+    normalized = (configured_provider or "heuristic").strip().lower()
     if normalized.startswith(("http://", "https://")):
-        settings = get_settings()
         return HttpAssessmentProvider(
-            base_url=provider_name or settings.ai_provider,
+            base_url=configured_provider or settings.ai_provider,
             model=settings.ai_model,
             api_key=settings.ai_api_key,
         )
@@ -182,23 +214,63 @@ def assessment_result_to_dict(result: AssessmentResult) -> dict[str, object]:
 
 
 def ai_assessment_to_dict(assessment: AIAssessment) -> dict[str, object]:
+    display = _display_assessment(assessment)
     return {
         "id": assessment.id,
         "candidate_event_id": assessment.candidate_event_id,
         "bullish_score": assessment.bullish_score,
         "confidence_score": assessment.confidence_score,
-        "event_type": assessment.event_type,
-        "impact_horizon": assessment.impact_horizon,
-        "risk_flags_json": assessment.risk_flags_json,
-        "cn_title": assessment.cn_title,
-        "cn_summary": assessment.cn_summary,
-        "cn_bullish_reason": assessment.cn_bullish_reason,
-        "cn_risk_note": assessment.cn_risk_note,
-        "evidence_summary": assessment.evidence_summary,
+        "event_type": display.event_type,
+        "event_type_label": EVENT_TYPE_CN.get(display.event_type, display.event_type),
+        "impact_horizon": display.impact_horizon,
+        "impact_horizon_label": IMPACT_HORIZON_CN.get(
+            display.impact_horizon, display.impact_horizon
+        ),
+        "risk_flags_json": display.risk_flags,
+        "risk_flags_labels": [_risk_flag_label(flag) for flag in display.risk_flags],
+        "cn_title": display.cn_title,
+        "cn_summary": display.cn_summary,
+        "cn_bullish_reason": display.cn_bullish_reason,
+        "cn_risk_note": display.cn_risk_note,
+        "evidence_summary": display.evidence_summary,
         "model_version": assessment.model_version,
         "prompt_version": assessment.prompt_version,
         "created_at": assessment.created_at.isoformat() if assessment.created_at else None,
     }
+
+
+def _display_assessment(assessment: AIAssessment) -> AssessmentOutput:
+    output = AssessmentOutput(
+        bullish_score=assessment.bullish_score,
+        confidence_score=assessment.confidence_score,
+        event_type=assessment.event_type,
+        impact_horizon=assessment.impact_horizon or "short_term",
+        risk_flags=[
+            str(flag)
+            for flag in (assessment.risk_flags_json or [])
+            if isinstance(flag, str) and flag.strip()
+        ],
+        cn_title=assessment.cn_title,
+        cn_summary=assessment.cn_summary,
+        cn_bullish_reason=assessment.cn_bullish_reason,
+        cn_risk_note=assessment.cn_risk_note or "暂无明确风险提示。",
+        evidence_summary=assessment.evidence_summary,
+        model_version=assessment.model_version,
+        prompt_version=assessment.prompt_version,
+    )
+    if assessment.model_version == MODEL_VERSION and assessment.candidate_event is not None:
+        return replace(
+            build_heuristic_assessment(assessment.candidate_event),
+            bullish_score=assessment.bullish_score,
+            confidence_score=assessment.confidence_score,
+            impact_horizon=output.impact_horizon,
+            risk_flags=output.risk_flags,
+        )
+    return output
+
+
+def _risk_flag_label(flag: str) -> str:
+    return RISK_FLAG_CN.get(flag, flag)
 
 
 def _raw_item(candidate: CandidateEvent) -> RawItem:
@@ -226,9 +298,7 @@ def _candidate_payload(candidate: CandidateEvent) -> dict[str, object]:
             "summary": raw_item.raw_summary,
             "body_excerpt": (raw_item.raw_body or "")[:6000],
             "url": raw_item.canonical_url or raw_item.url,
-            "published_at": raw_item.published_at.isoformat()
-            if raw_item.published_at
-            else None,
+            "published_at": raw_item.published_at.isoformat() if raw_item.published_at else None,
             "content_quality_score": raw_item.content_quality_score or 0,
         },
     }
@@ -236,12 +306,16 @@ def _candidate_payload(candidate: CandidateEvent) -> dict[str, object]:
 
 def _system_prompt() -> str:
     return (
-        "你是美股新闻风控型评分器。只输出 JSON，不要输出 markdown。"
-        "请基于英文原文判断是否属于超级利好，邮件素材必须为中文。"
+        "你是美股新闻风控评分器。只输出 JSON，不要输出 markdown。"
+        "请基于英文原文判断是否属于超级利好，但所有给用户阅读的字段必须使用中文。"
+        "除股票代码、公司名、FDA、SEC、NASDAQ、PSA、sNDA 等必要专业名词外，"
+        "不允许输出英文句子或英文原文片段。"
         "普通利好、营销软文、传闻、没有财务影响的产品新闻不能给高分。"
         "JSON 字段必须包含 bullish_score, confidence_score, event_type, "
         "impact_horizon, risk_flags, cn_title, cn_summary, cn_bullish_reason, "
-        "cn_risk_note, evidence_summary。分数范围为 0 到 100。"
+        "cn_risk_note, evidence_summary。event_type 必须原样沿用输入里的 event_type。"
+        "cn_title, cn_summary, cn_bullish_reason, cn_risk_note, evidence_summary 必须是中文表达，"
+        "不要复制英文标题、英文摘要或英文证据片段。分数范围为 0 到 100。"
     )
 
 
@@ -284,25 +358,27 @@ def _cn_summary(candidate: CandidateEvent) -> str:
     event = candidate.normalized_event
     event_type = EVENT_TYPE_CN.get(candidate.event_type, candidate.event_type)
     return (
-        f"{event.ticker}（{event.company_name}）出现{event_type}候选事件："
-        f"{event.normalized_title}。"
+        f"{event.ticker}（{event.company_name}）触发“{event_type}”候选事件。"
+        "规则系统根据新闻来源、事件关键词和正文质量判断，该事件可能形成短期利好，"
+        "后续仍需结合公告原文、监管进展和市场反应复核。"
     )
 
 
 def _cn_bullish_reason(candidate: CandidateEvent) -> str:
     event_type = EVENT_TYPE_CN.get(candidate.event_type, candidate.event_type)
     matches = (candidate.evidence_json or {}).get("matches", [])
-    evidence = "、".join(matches[:5]) if matches else "规则命中证据"
+    evidence_count = len(matches)
     return (
         f"该消息命中“{event_type}”规则，规则分为 {candidate.rule_score}/100。"
-        f"关键证据包括：{evidence}。"
+        f"系统识别到 {evidence_count or 1} 条关键证据信号，"
+        "并结合来源可信度、正文质量和事件类型给出利好判断。"
     )
 
 
 def _cn_risk_note(candidate: CandidateEvent, risk_flags: list[str]) -> str:
     if not risk_flags:
         return "当前候选事件未发现明显传闻、付费推广或非约束性协议等阻断信号。"
-    flag_text = "、".join(risk_flags)
+    flag_text = "；".join(_risk_flag_label(flag) for flag in risk_flags)
     return f"仍需注意以下风险标记：{flag_text}。后续决策阶段会继续用高阈值过滤。"
 
 
@@ -310,11 +386,10 @@ def _evidence_summary(candidate: CandidateEvent) -> str:
     raw_item = _raw_item(candidate)
     source = raw_item.source
     matches = (candidate.evidence_json or {}).get("matches", [])
-    evidence = "；".join(matches[:5]) if matches else "无规则证据片段"
     return (
         f"来源：{source.name}，可信等级 {source.trust_level}/100；"
         f"正文质量 {raw_item.content_quality_score or 0}/100；"
-        f"规则证据：{evidence}。"
+        f"规则证据数量：{len(matches)}。"
     )
 
 
@@ -400,7 +475,7 @@ def assess_pending_candidate_events(
 def list_ai_assessments(
     session: Session, *, event_type: str | None = None, limit: int = 20
 ) -> list[AIAssessment]:
-    stmt = select(AIAssessment).order_by(AIAssessment.created_at.desc()).limit(limit)
+    stmt = select(AIAssessment).order_by(AIAssessment.id.desc()).limit(limit)
     if event_type:
         stmt = stmt.where(AIAssessment.event_type == event_type)
     return list(session.scalars(stmt))

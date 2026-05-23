@@ -109,3 +109,37 @@ def test_page_items_parse_date_from_anchor_text(tmp_path: Path) -> None:
 
     assert items[0].published_at is not None
     assert items[0].published_at.isoformat() == "2026-05-17T12:00:00"
+
+
+def test_page_items_exclude_navigation_pdf_and_read_more(tmp_path: Path) -> None:
+    page = tmp_path / "official.html"
+    page.write_text(
+        """
+        <html>
+          <body>
+            <a href="/company/newsroom/press-releases/alpha">Read more</a>
+            <a href="/company/newsroom/press-releases/beta?asPDF">View PDF Version >></a>
+            <a href="/company/newsroom/press-releases/gamma">
+              Major AI infrastructure announcement
+            </a>
+            <a href="/newsroom/?h=1&t=stock exchange releases">Newsroom</a>
+          </body>
+        </html>
+        """,
+        encoding="utf-8",
+    )
+
+    items = company_ir._page_items(
+        OfficialSourceConfig(
+            ticker="TEST",
+            label="Test Source",
+            page_url=page.as_uri(),
+            link_include_patterns=["/company/newsroom/press-releases/"],
+            link_exclude_patterns=["?asPDF", "?h=1&t="],
+        ),
+        limit=10,
+    )
+
+    assert len(items) == 1
+    assert items[0].title == "Major AI infrastructure announcement"
+    assert items[0].url.endswith("/company/newsroom/press-releases/gamma")

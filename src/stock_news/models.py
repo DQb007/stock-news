@@ -277,3 +277,121 @@ class EmailDelivery(Base):
         Index("ix_email_deliveries_status", "status"),
         Index("ix_email_deliveries_sent_at", "sent_at"),
     )
+
+
+class PipelineTrace(Base):
+    __tablename__ = "pipeline_traces"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    trace_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    job_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    queue_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    task_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    entity_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    payload_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    result_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+    )
+
+    __table_args__ = (
+        UniqueConstraint("trace_key", name="uq_pipeline_traces_trace_key"),
+        Index("ix_pipeline_traces_status", "status"),
+        Index("ix_pipeline_traces_task_status", "task_name", "status"),
+        Index("ix_pipeline_traces_entity", "entity_type", "entity_id"),
+        Index("ix_pipeline_traces_finished_at", "finished_at"),
+    )
+
+
+class DeadLetterJob(Base):
+    __tablename__ = "dead_letter_jobs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    failed_job_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    failed_queue: Mapped[str] = mapped_column(String(128), nullable=False)
+    task_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'open'"))
+    exc_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    exc_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    traceback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    replayed_job_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    replayed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+    )
+
+    __table_args__ = (
+        UniqueConstraint("failed_job_id", name="uq_dead_letter_jobs_failed_job_id"),
+        Index("ix_dead_letter_jobs_status", "status"),
+        Index("ix_dead_letter_jobs_failed_queue", "failed_queue"),
+        Index("ix_dead_letter_jobs_created_at", "created_at"),
+    )
+
+
+class AdminUser(TimestampMixin, Base):
+    __tablename__ = "admin_users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(512), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("1"))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+    )
+
+    __table_args__ = (
+        UniqueConstraint("email", name="uq_admin_users_email"),
+        Index("ix_admin_users_role", "role"),
+        Index("ix_admin_users_enabled", "enabled"),
+    )
+
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    actor_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    actor_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    method: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    request_ip: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    before_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    after_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.current_timestamp()
+    )
+
+    __table_args__ = (
+        Index("ix_admin_audit_logs_actor", "actor_user_id"),
+        Index("ix_admin_audit_logs_action", "action"),
+        Index("ix_admin_audit_logs_resource", "resource_type", "resource_id"),
+        Index("ix_admin_audit_logs_status", "status"),
+        Index("ix_admin_audit_logs_created_at", "created_at"),
+    )

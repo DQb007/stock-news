@@ -130,6 +130,50 @@ def set_source_enabled(session: Session, *, name: str, enabled: bool) -> NewsSou
     return source
 
 
+def upsert_source(
+    session: Session,
+    *,
+    name: str,
+    source_type: str,
+    trust_level: int,
+    fetch_interval_seconds: int,
+    enabled: bool,
+    config_json: dict | None,
+) -> NewsSource:
+    normalized_name = name.strip()
+    if not normalized_name:
+        raise ValueError("news source name is required")
+    if not source_type.strip():
+        raise ValueError("news source type is required")
+    if not 0 <= trust_level <= 100:
+        raise ValueError("trust_level must be between 0 and 100")
+    if fetch_interval_seconds <= 0:
+        raise ValueError("fetch_interval_seconds must be positive")
+
+    source = session.scalar(select(NewsSource).where(NewsSource.name == normalized_name))
+    if source is None:
+        source = NewsSource(name=normalized_name)
+        session.add(source)
+
+    source.source_type = source_type.strip()
+    source.trust_level = trust_level
+    source.fetch_interval_seconds = fetch_interval_seconds
+    source.enabled = enabled
+    source.config_json = config_json or {}
+    session.commit()
+    session.refresh(source)
+    return source
+
+
+def delete_source(session: Session, *, name: str) -> bool:
+    source = session.scalar(select(NewsSource).where(NewsSource.name == name.strip()))
+    if source is None:
+        return False
+    session.delete(source)
+    session.commit()
+    return True
+
+
 def _normalize_email(email: str) -> str:
     normalized = email.strip().lower()
     if "@" not in normalized or normalized.startswith("@") or normalized.endswith("@"):

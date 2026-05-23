@@ -253,3 +253,18 @@ Phase 1 到 Phase 10 已完成；系统已具备 MVP 主链路、中文邮件推
 | `pip install -e .[dev]` 构建 `sgmllib3k` wheel 时写入用户 pip cache 权限被拒绝 | Phase 1 依赖安装验证 | 改用 `.venv` 内 pip 并添加 `--no-cache-dir` |
 | 默认 `127.0.0.1:3306` 和 `127.0.0.1:6379` 连接被拒绝 | Phase 1 连通性验证 | 代码正常返回结构化错误；需要填入服务器本地真实 MySQL/Redis 配置后复测 |
 | 删除 normalized event 时 SQLAlchemy 尝试把 `candidate_events.normalized_event_id` 置空，触发 NOT NULL 约束 | Phase 5 测试数据清理 | 为 ORM relationship 增加 `cascade="all, delete-orphan"` 和 `passive_deletes=True` |
+
+## 2026-05-19 Debian 12 部署分析与最新新闻验证
+
+状态：complete
+
+目标：
+- 梳理 Debian 12 部署依赖、服务进程、数据库/Redis/SMTP/AI 配置和启动顺序。
+- 在当前本地环境测试“最新新闻获取”是否能从真实外部来源抓取并进入处理链路。
+
+步骤：
+- [x] 读取 README、配置和 CLI 入口。
+- [x] 读取 company-ir、SEC EDGAR、scheduler、worker 和运行方式。
+- [x] 本地执行连通性、迁移状态和默认源检查。
+- [x] 执行最新新闻抓取测试并查看 raw/event/decision 输出。
+- [x] 汇总部署方案、验证结论和风险点。

@@ -58,6 +58,7 @@ class OfficialSourceConfig:
     feed_url: str | None = None
     page_url: str | None = None
     link_include_patterns: list[str] | None = None
+    link_exclude_patterns: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,12 @@ def _official_sources(config_json: dict | None) -> list[OfficialSourceConfig]:
             if isinstance(raw_patterns, list)
             else []
         )
+        raw_excludes = raw_source.get("link_exclude_patterns", [])
+        excludes = (
+            [str(pattern).strip() for pattern in raw_excludes if str(pattern).strip()]
+            if isinstance(raw_excludes, list)
+            else []
+        )
         if ticker and (feed_url or page_url):
             sources.append(
                 OfficialSourceConfig(
@@ -158,6 +165,7 @@ def _official_sources(config_json: dict | None) -> list[OfficialSourceConfig]:
                     feed_url=feed_url,
                     page_url=page_url,
                     link_include_patterns=patterns,
+                    link_exclude_patterns=excludes,
                 )
             )
     return sources
@@ -197,6 +205,7 @@ def _page_items(source: OfficialSourceConfig, *, limit: int | None) -> list[Disc
     page_html = read_url_or_file(source.page_url)
     document = html.fromstring(page_html)
     patterns = source.link_include_patterns or []
+    exclude_patterns = source.link_exclude_patterns or []
     source_host = urlparse(source.page_url).netloc
     seen_urls: set[str] = set()
     items: list[DiscoveredOfficialItem] = []
@@ -209,11 +218,18 @@ def _page_items(source: OfficialSourceConfig, *, limit: int | None) -> list[Disc
             continue
         if patterns and not any(pattern in url for pattern in patterns):
             continue
+        if exclude_patterns and any(pattern in url for pattern in exclude_patterns):
+            continue
         if url in seen_urls:
             continue
 
         title = " ".join(anchor.itertext()).strip()
         if len(title) < 8:
+            continue
+        lowered_title = title.lower()
+        if lowered_title in {"read more", "newsroom", "news releases"}:
+            continue
+        if title.startswith("View PDF"):
             continue
         seen_urls.add(url)
         published_at = _parse_date_from_text(title)

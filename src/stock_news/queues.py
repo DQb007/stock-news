@@ -52,7 +52,11 @@ def enqueue_result_to_dict(result: EnqueueResult) -> dict[str, object]:
 
 
 def redis_connection(settings: Settings) -> Redis:
-    return Redis.from_url(settings.redis_url)
+    return Redis.from_url(
+        settings.redis_url,
+        socket_connect_timeout=2,
+        socket_timeout=2,
+    )
 
 
 def job_id_for(task_name: str, **payload: Any) -> str:
